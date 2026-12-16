@@ -145,8 +145,8 @@ export default function UploadPage() {
           </p>
         </header>
 
-        <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1.35fr) minmax(0, 0.65fr)', alignItems: 'start' }}>
-          <div className="stack">
+        <div className="upload-layout">
+          <div className="stack upload-main">
             <div
               className={`dropzone ${dragOver ? 'is-over' : ''}`}
               onDragOver={(event) => {
@@ -259,8 +259,8 @@ export default function UploadPage() {
             )}
           </div>
 
-          <aside className="stack">
-            <div className="card">
+          <aside className="stack upload-aside">
+            <div className="card upload-space">
               <span className="eyebrow">Available space</span>
               <div className="storage-stat" style={{ marginTop: 8 }}>
                 <span className="storage-value" style={{ fontSize: 26 }}>
@@ -282,7 +282,7 @@ export default function UploadPage() {
               </p>
             </div>
 
-            <div className="card">
+            <div className="card upload-password">
               <div className="row" style={{ marginBottom: 10 }}>
                 <LockIcon size={15} />
                 <span className="eyebrow" style={{ marginBottom: 0 }}>
@@ -302,7 +302,6 @@ export default function UploadPage() {
                     autoComplete="new-password"
                     placeholder="Minimum 6 characters"
                     onChange={(event) => setPassword(event.target.value)}
-                    style={{ paddingRight: 84 }}
                   />
                   <button
                     type="button"
@@ -319,7 +318,7 @@ export default function UploadPage() {
               </div>
             </div>
 
-            <button type="button" className="btn btn-block btn-lg" disabled={!canSubmit} onClick={submit}>
+            <button type="button" className="btn btn-block btn-lg upload-submit" disabled={!canSubmit} onClick={submit}>
               {submitting ? (
                 <>
                   <span className="spinner" /> Reserving space…
@@ -332,7 +331,7 @@ export default function UploadPage() {
             </button>
 
             {(overLimit || overCount || passwordTooShort) && (
-              <div className="note note-warn" role="status">
+              <div className="note note-warn upload-hint" role="status">
                 <AlertIcon size={16} />
                 <div className="stack" style={{ gap: 4 }}>
                   {overLimit && <span>Too large: remove files until the total fits in the available space.</span>}
@@ -342,7 +341,7 @@ export default function UploadPage() {
               </div>
             )}
 
-            <p className="small" style={{ textAlign: 'center', margin: 0 }}>
+            <p className="small upload-back" style={{ textAlign: 'center', margin: 0 }}>
               <Link href="/" style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>
                 Back to home
               </Link>
