@@ -530,8 +530,10 @@ async function expiryTest(): Promise<Step[]> {
     const after = await getCapacity();
     steps.push({
       name: 'capacity_recycled_after_expiry',
-      ok: after.availableBytes === before.availableBytes,
-      detail: { before: before.availableBytes, after: after.availableBytes },
+      // The sweep also reclaims anything else that expired meanwhile, so the
+      // honest assertion is "space never shrinks and the stored bytes drop".
+      ok: after.availableBytes >= before.availableBytes && after.storedBytes < before.storedBytes,
+      detail: { before: before.availableBytes, after: after.availableBytes, storedBefore: before.storedBytes, storedAfter: after.storedBytes },
     });
 
     const metadata = await selectOne<{ status: string; stored_bytes: number }>(
