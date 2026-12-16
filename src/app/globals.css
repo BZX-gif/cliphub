@@ -664,6 +664,74 @@ main {
   background: rgba(255, 255, 255, 0.14);
 }
 
+/* leaves room for the in-field action button */
+.input-row .input {
+  padding-right: 60px;
+}
+
+/* ------------------------------------------------------------- upload page */
+
+.upload-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  gap: 14px 20px;
+  align-items: start;
+}
+
+.upload-main,
+.upload-aside {
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  .upload-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .upload-main {
+    gap: 16px;
+  }
+
+  .upload-aside {
+    gap: 14px;
+  }
+
+  /* mobile order: password → action → hints → storage summary → back link */
+  .upload-password {
+    order: 1;
+  }
+
+  .upload-submit {
+    order: 2;
+    margin-top: 2px;
+  }
+
+  .upload-hint {
+    order: 3;
+  }
+
+  .upload-space {
+    order: 4;
+  }
+
+  .upload-back {
+    order: 5;
+  }
+
+  .input-action {
+    height: 40px;
+    padding: 0 14px;
+    display: grid;
+    place-items: center;
+  }
+
+  .input-row .input {
+    padding-right: 62px;
+  }
+}
+
 /* ------------------------------------------------------------------- note */
 
 .note {
