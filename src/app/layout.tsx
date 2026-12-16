@@ -18,6 +18,20 @@ export const metadata: Metadata = {
     description: 'Original-quality, password-protected video transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
     type: 'website',
     siteName: 'BlazeZoneX',
+    images: [
+      {
+        url: '/og.png',
+        width: 1200,
+        height: 630,
+        alt: 'BlazeZoneX — your clips, full quality, no compromise',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'BlazeZoneX',
+    description: 'Original-quality, password-protected video transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
+    images: ['/og.png'],
   },
   robots: { index: true, follow: true },
 };
