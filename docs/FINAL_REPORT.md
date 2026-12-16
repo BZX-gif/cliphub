@@ -92,7 +92,7 @@ Secrets are never sent to the browser, never placed in URLs, and never committed
 | Self-test `capacity` | 200 — 4/4: fill to ~2 MB free, over-ceiling `507`, single file > 400 MB `507`, release |
 | Self-test `mismatch` | 200 — 4/4: truncated segment → finalize `409 size_mismatch`, transfer stays `uploading`, resume with a re-signed URL succeeds |
 | Self-test `expiry` | 200 — 6/6: 410 on expired unlock, sweep claims + purges, objects gone, capacity recycled, metadata `deleted` |
-| Scheduler | `pg_cron` job `clipbridge-cleanup` active (`*/15 * * * *`); Vercel cron registered (`0 4 * * *`) |
+| Scheduler | `pg_cron` job `clipbridge-cleanup` ran at 13:30:00 UTC → `/api/cleanup` `200 {ok:true, claimed:0, purged:[], failed:0}`; Vercel cron `0 4 * * *` registered as the daily backup |
 
 ### Failed and fixed during the work
 

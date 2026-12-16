@@ -67,7 +67,7 @@ and the live Supabase project.
 | Nothing deleted by starting a download | Download routes are read-only; deletion is only reachable through `confirm`, owner `DELETE`, or the sweeper |
 | No cross-transfer deletion | `guards` mode |
 | No public bucket | Bucket is private; every read goes through a 60-minute signed URL (unit-tested to never expose the service key) |
-| Cleanup schedule | `pg_cron` job `clipbridge-cleanup` every 15 min → `pg_net` → `/api/cleanup`; Vercel cron as a daily backup |
+| Cleanup schedule | `pg_cron` job `clipbridge-cleanup` (`*/15 * * * *`) fired at 13:30:00 UTC and `/api/cleanup` answered `200 {ok:true, claimed:0, purged:[], failed:0, rateLimitsRemoved:1, eventsRemoved:1}`; Vercel cron `0 4 * * *` is registered as the daily backup |
 | Honest capacity accounting | `cliphub_reconcile_capacity()` returns `0 / 0 / 419430400` after every test run |
 
 ## 4. Manual device checklist (must be done on real phones)
