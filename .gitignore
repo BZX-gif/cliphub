@@ -13,3 +13,5 @@ next-env.d.ts
 coverage/
 tmp/
 test-output/
+.test-build/
+AGENTS.md

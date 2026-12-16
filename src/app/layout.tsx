@@ -4,26 +4,26 @@ import { UploadSessionProvider } from '@/components/upload-session';
 import { SiteFooter, SiteHeader } from '@/components/site-chrome';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.CLIPBRIDGE_APP_URL || 'https://clipbridge.app'),
+  metadataBase: new URL(process.env.CLIPBRIDGE_APP_URL || 'https://blazezonex.app'),
   title: {
-    default: 'ClipBridge — Your clips. Full quality. No compromise.',
+    default: 'BlazeZoneX — Your clips. Full quality. No compromise.',
     template: password_title_template(),
   },
   description:
     'Send original iPhone videos to Android (or anywhere) byte-for-byte: no compression, no conversion, no quality loss. Password-protected links that self-destruct after 12 hours.',
-  applicationName: 'ClipBridge',
+  applicationName: 'BlazeZoneX',
   keywords: ['video transfer', 'original quality', 'iPhone to Android', 'MOV', 'HEVC', 'HDR', 'no compression'],
   openGraph: {
-    title: 'ClipBridge — Your clips. Full quality. No compromise.',
+    title: 'BlazeZoneX',
     description: 'Original-quality, password-protected video transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
     type: 'website',
-    siteName: 'ClipBridge',
+    siteName: 'BlazeZoneX',
   },
   robots: { index: true, follow: true },
 };
 
 function password_title_template() {
-  return '%s · ClipBridge';
+  return '%s · BlazeZoneX';
 }
 
 export const viewport: Viewport = {

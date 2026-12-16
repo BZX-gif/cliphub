@@ -250,7 +250,7 @@ export default function DownloadPage() {
               </p>
             </div>
             <Link href="/" className="btn btn-block">
-              Back to ClipBridge <ArrowRightIcon size={16} />
+              Back to BlazeZoneX <ArrowRightIcon size={16} />
             </Link>
           </div>
         </div>
@@ -271,7 +271,7 @@ export default function DownloadPage() {
           <p className="lede" style={{ fontSize: '0.96rem' }}>
             {file
               ? `${formatBytes(file.size)} · ${file.mime}${file.sha256 ? ` · SHA-256 ${shortHash(file.sha256, 12)}` : ''}`
-              : 'Fetching the file map from ClipBridge…'}
+              : 'Fetching the file map from BlazeZoneX…'}
           </p>
         </header>
 
@@ -346,7 +346,7 @@ export default function DownloadPage() {
                   <div className="note note-warn">
                     <AlertIcon size={16} />
                     <span>
-                      Your browser does not support background streaming. ClipBridge will assemble the file in memory
+                      Your browser does not support background streaming. BlazeZoneX will assemble the file in memory
                       instead — keep this tab open until it finishes.
                     </span>
                   </div>
