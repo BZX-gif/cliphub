@@ -34,7 +34,7 @@ export function errorResponse(error: unknown): NextResponse {
       {
         error: {
           code: 'not_configured',
-          message: `ClipBridge is missing configuration: ${error.variable}`,
+          message: `BlazeZoneX is missing configuration: ${error.variable}`,
           details: null,
         },
       },

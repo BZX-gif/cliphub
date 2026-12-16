@@ -200,7 +200,7 @@ export function TransferView({ publicId }: { publicId: string }) {
               </p>
             </div>
             <Link href="/" className="btn btn-block">
-              Back to ClipBridge <ArrowRightIcon size={16} />
+              Back to BlazeZoneX <ArrowRightIcon size={16} />
             </Link>
           </div>
         </div>
@@ -219,7 +219,7 @@ export function TransferView({ publicId }: { publicId: string }) {
               </div>
               <h1 className="h2">This link has expired</h1>
               <p className="lede" style={{ fontSize: '0.98rem' }}>
-                ClipBridge keeps originals for {RETENTION_HOURS} hours (or until the recipient confirms the download).
+                BlazeZoneX keeps originals for {RETENTION_HOURS} hours (or until the recipient confirms the download).
                 After that the files are deleted permanently — nothing is kept in a hidden copy.
               </p>
             </div>
@@ -228,7 +228,7 @@ export function TransferView({ publicId }: { publicId: string }) {
               <span>Ask the sender to create a new transfer — it takes about a minute.</span>
             </div>
             <Link href="/" className="btn btn-block">
-              Go to ClipBridge <ArrowRightIcon size={16} />
+              Go to BlazeZoneX <ArrowRightIcon size={16} />
             </Link>
           </div>
         </div>

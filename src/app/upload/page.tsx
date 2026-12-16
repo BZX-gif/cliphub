@@ -141,7 +141,7 @@ export default function UploadPage() {
             Choose the originals
           </h1>
           <p className="lede" style={{ fontSize: '1rem' }}>
-            Straight from Photos or Files. ClipBridge stores exactly the bytes you selected — nothing is transcoded.
+            Straight from Photos or Files. BlazeZoneX stores exactly the bytes you selected — nothing is transcoded.
           </p>
         </header>
 

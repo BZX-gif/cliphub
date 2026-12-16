@@ -1,5 +1,5 @@
 /**
- * ClipBridge — single source of truth for every limit in the app.
+ * BlazeZoneX — single source of truth for every limit in the app.
  *
  * The 400 MB ceiling is an APPLICATION limit (our own policy), not the
  * provider's allowance. See docs/FREE_TIER.md for the provider numbers.

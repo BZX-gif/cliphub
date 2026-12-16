@@ -28,7 +28,7 @@ export const Errors = {
   notConfigured: () =>
     new AppError(
       'not_configured',
-      'ClipBridge is not connected to its storage/database yet (missing environment variables).',
+      'BlazeZoneX is not connected to its storage/database yet (missing environment variables).',
       503,
     ),
 };

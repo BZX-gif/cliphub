@@ -16,7 +16,7 @@ export default function NotFound() {
             </p>
           </div>
           <Link href="/" className="btn btn-block">
-            Back to ClipBridge <ArrowRightIcon size={16} />
+            Back to BlazeZoneX <ArrowRightIcon size={16} />
           </Link>
         </div>
       </div>

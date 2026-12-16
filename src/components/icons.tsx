@@ -17,6 +17,19 @@ function base({ size = 18, strokeWidth = 1.6, ...props }: IconProps) {
   };
 }
 
+export function FlowerMark({ size = 22, ...props }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden {...props}>
+      <g stroke="currentColor" strokeWidth="1.25" fill="none">
+        {[0, 72, 144, 216, 288].map((angle) => (
+          <ellipse key={angle} cx="14" cy="8.6" rx="2.5" ry="4.7" transform={`rotate(${angle} 14 14)`} opacity="0.78" />
+        ))}
+      </g>
+      <circle cx="14" cy="14" r="1.9" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function BridgeMark({ size = 22, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden {...props}>

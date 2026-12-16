@@ -24,7 +24,7 @@ export default async function ExpiredPage({ searchParams }: { searchParams: Prom
             <p className="lede" style={{ fontSize: '0.98rem' }}>
               {deleted
                 ? 'The sender removed this transfer. Every stored segment was deleted and the space was released.'
-                : `ClipBridge keeps originals for ${RETENTION_HOURS} hours, or until the recipient confirms the download. The files are gone — there is no hidden copy.`}
+                : `BlazeZoneX keeps originals for ${RETENTION_HOURS} hours, or until the recipient confirms the download. The files are gone — there is no hidden copy.`}
             </p>
           </div>
 
@@ -45,7 +45,7 @@ export default async function ExpiredPage({ searchParams }: { searchParams: Prom
 
           <div className="note">
             <ShieldIcon size={16} />
-            <span>Storage has to be recycled at this size to keep ClipBridge free — no paid tier exists behind it.</span>
+            <span>Storage has to be recycled at this size to keep BlazeZoneX free — no paid tier exists behind it.</span>
           </div>
 
           <Link href="/upload" className="btn btn-block btn-lg">
