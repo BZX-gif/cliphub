@@ -532,8 +532,21 @@ async function expiryTest(): Promise<Step[]> {
       name: 'capacity_recycled_after_expiry',
       // The sweep also reclaims anything else that expired meanwhile, so the
       // honest assertion is "space never shrinks and the stored bytes drop".
-      ok: after.availableBytes >= before.availableBytes && after.storedBytes < before.storedBytes,
-      detail: { before: before.availableBytes, after: after.availableBytes, storedBefore: before.storedBytes, storedAfter: after.storedBytes },
+      // `before` is the baseline captured before the test transfer existed, so the
+      // invariant is: nothing was lost, nothing stayed reserved, and the ledger is
+      // back to where it started (a sweep may also reclaim older leftovers, which
+      // can only push availableBytes up).
+      ok:
+        after.availableBytes >= before.availableBytes &&
+        after.reservedBytes === 0 &&
+        after.storedBytes <= before.storedBytes,
+      detail: {
+        beforeAvailable: before.availableBytes,
+        afterAvailable: after.availableBytes,
+        beforeStored: before.storedBytes,
+        afterStored: after.storedBytes,
+        afterReserved: after.reservedBytes,
+      },
     });
 
     const metadata = await selectOne<{ status: string; stored_bytes: number }>(
