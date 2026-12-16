@@ -65,11 +65,24 @@ function absolute(storagePathOrUrl: string): string {
   return `${serverEnv.supabaseUrl}${prefix}${storagePathOrUrl}`;
 }
 
-/** PUT-once, short-lived upload URL for a single chunk object. */
-export async function createSignedUploadUrl(objectPath: string): Promise<string> {
+/**
+ * Short-lived upload URL for a single chunk object.
+ *
+ * `upsert` matters: a segment whose PUT reached storage but whose response was
+ * lost (or a finalize that failed afterwards) already has an object at this
+ * path, and storage answers a plain signing request for an existing path with
+ * 400. Resuming must be able to overwrite its own segment, so we always ask for
+ * upsert-capable URLs.
+ */
+export async function createSignedUploadUrl(objectPath: string, options: { upsert?: boolean } = {}): Promise<string> {
+  const upsert = options.upsert !== false;
   const res = await storageFetch<{ url?: string; signedUrl?: string; token?: string; error?: string }>(
     `/object/upload/sign/${BUCKET}/${encodePath(objectPath)}`,
-    { method: 'POST', body: JSON.stringify({}) },
+    {
+      method: 'POST',
+      body: JSON.stringify({ upsert }),
+      headers: upsert ? { 'x-upsert': 'true' } : undefined,
+    },
   );
   if (!res.ok || !res.data) {
     throw new StorageError(`Could not create upload URL (${res.status})`, 502);
