@@ -223,6 +223,7 @@ expiry: opening an expired link purges it immediately.
 * [`docs/FREE_TIER.md`](docs/FREE_TIER.md) — verified quotas, billing requirements, assumptions, exhaustion policy
 * [`docs/TESTING.md`](docs/TESTING.md) — test matrix and results
 * [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — step-by-step deployment and operations runbook
+* [`docs/FINAL_REPORT.md`](docs/FINAL_REPORT.md) — delivery report: what shipped, what passed, what is unverified
 
 ## Known limits
 
