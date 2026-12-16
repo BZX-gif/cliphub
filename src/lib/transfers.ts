@@ -474,8 +474,10 @@ export async function unlockTransfer(publicId: string, password: string, ip: str
   }
   if (transfer.status !== 'ready') throw Errors.gone('This transfer is no longer available.', 'unavailable');
 
-  const perTransfer = await rateLimit('unlock', `t:${publicId}`);
-  const perIp = await rateLimit('unlock', `ip:${ip}`);
+  const [perTransfer, perIp] = await Promise.all([
+    rateLimit('unlock', `t:${publicId}`),
+    rateLimit('unlock', `ip:${ip}`),
+  ]);
   if (!perTransfer || !perIp) throw Errors.tooMany('Too many password attempts. Please wait a few minutes.');
 
   const ok = await verifyPassword(password, transfer.password_hash);

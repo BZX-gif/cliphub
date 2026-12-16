@@ -28,7 +28,7 @@ import { TABLES, select, selectOne, update } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 interface Step {
   name: string;
@@ -591,8 +591,12 @@ async function mismatchTest(): Promise<Step[]> {
     );
     steps.push({ name: 'failed_upload_stays_unpublished', ok: stillUploading?.status === 'uploading', detail: stillUploading });
 
-    // resuming with the full payload must succeed
-    await putBytes(urls.urls[0].url, payload);
+    // resuming with the full payload must succeed. Signed upload URLs are
+    // single-use, so the client asks for a fresh one before retrying —
+    // mirror that here.
+    const freshUrls = await issueUploadUrls(transfer.publicId, transfer.uploadToken, { fileId: transfer.files[0].id });
+    const resumedPut = await putBytes(freshUrls.urls[0].url, payload);
+    steps.push({ name: 'resume_reissues_signed_upload_url', ok: resumedPut });
     const retried = await finalizeUpload(transfer.publicId, transfer.uploadToken, [
       { fileId: transfer.files[0].id, size: payload.length, chunks: [{ index: 0, sha256: sha256(payload) }] },
     ]).then(
