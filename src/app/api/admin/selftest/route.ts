@@ -20,8 +20,11 @@ import {
   getCapacity,
   getManifest,
   issueUploadUrls,
+  ownerDelete,
+  runCleanup,
   unlockTransfer,
 } from '@/lib/transfers';
+import { TABLES, select, selectOne, update } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -69,7 +72,7 @@ async function storageTest(): Promise<Step[]> {
         'content-type': 'application/octet-stream',
         'x-upsert': 'true',
       },
-      body: payload,
+      body: new Uint8Array(payload),
     });
     steps.push({ name: 'direct_upload', ok: put.ok, detail: put.ok ? undefined : `status ${put.status}: ${(await put.text()).slice(0, 200)}` });
 
@@ -151,7 +154,7 @@ async function lifecycleTest(): Promise<Step[]> {
         'content-type': 'application/octet-stream',
         'x-upsert': 'true',
       },
-      body: payload,
+      body: new Uint8Array(payload),
     });
     steps.push({ name: 'chunk_uploaded_directly', ok: put.ok, detail: put.ok ? undefined : `status ${put.status}` });
 
@@ -224,7 +227,12 @@ async function lifecycleTest(): Promise<Step[]> {
 export async function POST(request: Request) {
   if (!authorised(request)) return json({ error: { code: 'unauthorized', message: 'Secret required.' } }, { status: 401 });
   const mode = new URL(request.url).searchParams.get('mode') ?? 'storage';
-  const steps = mode === 'lifecycle' ? await lifecycleTest() : await storageTest();
+  const run = MODES[mode];
+  if (!run) {
+    return json({ error: { code: 'bad_request', message: `Unknown mode. Use: ${Object.keys(MODES).join(', ')}` } }, { status: 400 });
+  }
+  const startedAt = Date.now();
+  const steps = await run();
   const ok = steps.every((step) => step.ok);
   return json(
     {
@@ -232,6 +240,7 @@ export async function POST(request: Request) {
       mode,
       bucket: BUCKET,
       chunkSize: CHUNK_SIZE,
+      durationMs: Date.now() - startedAt,
       capacity: await getCapacity().catch(() => null),
       steps,
     },
@@ -242,3 +251,371 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   return POST(request);
 }
+
+/* --------------------------------------------------------------------------
+ * Additional modes used by the deployment test suite. Each one exercises the
+ * real HTTP/provider path and cleans up after itself.
+ * ------------------------------------------------------------------------ */
+
+async function putBytes(url: string, body: Buffer): Promise<boolean> {
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: {
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
+      Authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ''}`,
+      'content-type': 'application/octet-stream',
+      'x-upsert': 'true',
+    },
+    body: new Uint8Array(body),
+  });
+  return response.ok;
+}
+
+/** Unauthenticated lookups, tampered grants, cross-transfer confirmation and
+ *  brute-force throttling. */
+async function guardsTest(): Promise<Step[]> {
+  const steps: Step[] = [];
+  const password = 'guards-password-123';
+  const payload = Buffer.alloc(2048, 7);
+  const created: Array<{ publicId: string; uploadToken: string; fileId: string; grant?: string }> = [];
+
+  const seed = async (ip: string) => {
+    const transfer = await createTransfer({
+      files: [{ name: 'guards.mov', size: payload.length, type: 'video/quicktime' }],
+      password,
+      ip,
+      userAgent: 'clipbridge-selftest',
+    });
+    const urls = await issueUploadUrls(transfer.publicId, transfer.uploadToken, { fileId: transfer.files[0].id });
+    await putBytes(urls.urls[0].url, payload);
+    await finalizeUpload(transfer.publicId, transfer.uploadToken, [
+      { fileId: transfer.files[0].id, size: payload.length, chunks: [{ index: 0, sha256: sha256(payload) }] },
+    ]);
+    return { publicId: transfer.publicId, uploadToken: transfer.uploadToken, fileId: transfer.files[0].id };
+  };
+
+  try {
+    const a = await seed('selftest-guards-a');
+    const b = await seed('selftest-guards-b');
+    created.push(a, b);
+
+    // 1. Owner actions require the bearer token
+    const wrongToken = await ownerDelete(a.publicId, 'not-the-real-token').then(
+      () => false,
+      () => true,
+    );
+    steps.push({ name: 'owner_delete_requires_valid_token', ok: wrongToken });
+
+    // 2. A grant for transfer A cannot touch transfer B
+    const unlockedA = await unlockTransfer(a.publicId, password, 'selftest-guards-a');
+    const crossConfirm = await confirmDownload(b.publicId, unlockedA.grant, [b.fileId]).then(
+      () => false,
+      () => true,
+    );
+    steps.push({ name: 'cross_transfer_confirmation_rejected', ok: crossConfirm });
+
+    // 3. A grant scoped to A cannot mint manifests for B
+    const crossManifest = await getManifest(b.publicId, unlockedA.grant, 'selftest-guards-a').then(
+      () => false,
+      () => true,
+    );
+    steps.push({ name: 'cross_transfer_manifest_rejected', ok: crossManifest });
+
+    // 4. Tampered grant signature must fail
+    const tampered = `${unlockedA.grant.slice(0, -3)}abc`;
+    const tamperedRejected = await getManifest(a.publicId, tampered, 'selftest-guards-a').then(
+      () => false,
+      () => true,
+    );
+    steps.push({ name: 'tampered_grant_rejected', ok: tamperedRejected });
+
+    // 5. Unknown transfer ids leak nothing useful
+    const unknown = await unlockTransfer('doesNotExist_'.repeat(2), password, 'selftest-guards-a').then(
+      () => false,
+      () => true,
+    );
+    steps.push({ name: 'unknown_transfer_unlock_rejected', ok: unknown });
+
+    // 6. Brute force is throttled (per-transfer limit is 25 per 10 minutes)
+    let throttled = false;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try {
+        await unlockTransfer(a.publicId, `wrong-${attempt}`, `selftest-guards-brute`);
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        if (status === 429) {
+          throttled = true;
+          break;
+        }
+      }
+    }
+    steps.push({ name: 'brute_force_password_throttled', ok: throttled });
+
+    // 7. Upload URLs are refused without the correct token
+    const uploadGuard = await issueUploadUrls(a.publicId, 'wrong-token-entirely', { fileId: a.fileId }).then(
+      () => false,
+      () => true,
+    );
+    steps.push({ name: 'upload_urls_require_owner_token', ok: uploadGuard });
+  } catch (error) {
+    steps.push({ name: 'guards_exception', ok: false, detail: (error as Error).message });
+  } finally {
+    for (const transfer of created) {
+      await ownerDelete(transfer.publicId, transfer.uploadToken).catch(() => undefined);
+    }
+  }
+
+  return steps;
+}
+
+/** Two uploads racing for the remaining space: exactly one may win. */
+async function concurrencyTest(): Promise<Step[]> {
+  const steps: Step[] = [];
+  const half = 210 * 1024 * 1024;
+  const attempts: Array<Promise<{ ok: boolean; status?: number; publicId?: string; uploadToken?: string }>> = [];
+
+  for (let index = 0; index < 2; index += 1) {
+    attempts.push(
+      createTransfer({
+        files: [{ name: `race-${index}.mp4`, size: half, type: 'video/mp4' }],
+        password: 'concurrency-123',
+        ip: `selftest-race-${index}`,
+        userAgent: 'clipbridge-selftest',
+      })
+        .then((result) => ({ ok: true, publicId: result.publicId, uploadToken: result.uploadToken }))
+        .catch((error) => ({ ok: false, status: (error as { status?: number }).status })),
+    );
+  }
+
+  const results = await Promise.all(attempts);
+  const winners = results.filter((result) => result.ok);
+  const rejected = results.filter((result) => !result.ok);
+
+  steps.push({
+    name: 'exactly_one_concurrent_reservation_wins',
+    ok: winners.length === 1 && rejected.length === 1 && rejected[0].status === 507,
+    detail: {
+      winners: winners.length,
+      rejected: rejected.map((result) => result.status),
+    },
+  });
+
+  for (const winner of winners) {
+    if (winner.publicId && winner.uploadToken) {
+      const outcome = await ownerDelete(winner.publicId, winner.uploadToken).catch(() => null);
+      steps.push({ name: 'race_winner_reservation_released', ok: Boolean(outcome?.ok) });
+    }
+  }
+
+  const after = await getCapacity();
+  steps.push({ name: 'capacity_back_to_zero_reserved', ok: after.reservedBytes === 0, detail: after });
+  return steps;
+}
+
+/** Fill the ledger to the ceiling, prove the next request is refused, release. */
+async function capacityTest(): Promise<Step[]> {
+  const steps: Step[] = [];
+  const before = await getCapacity();
+  let held: { publicId: string; uploadToken: string } | null = null;
+
+  try {
+    const filler = await createTransfer({
+      files: [{ name: 'filler.mov', size: before.availableBytes - 2 * 1024 * 1024, type: 'video/quicktime' }],
+      password: 'capacity-123',
+      ip: 'selftest-capacity-filler',
+      userAgent: 'clipbridge-selftest',
+    });
+    held = { publicId: filler.publicId, uploadToken: filler.uploadToken };
+    steps.push({ name: 'ledger_filled_near_ceiling', ok: filler.capacity.availableBytes < 3 * 1024 * 1024, detail: filler.capacity });
+
+    const overflow = await createTransfer({
+      files: [{ name: 'overflow.mov', size: 5 * 1024 * 1024, type: 'video/quicktime' }],
+      password: 'capacity-123',
+      ip: 'selftest-capacity-overflow',
+      userAgent: 'clipbridge-selftest',
+    }).then(
+      () => null,
+      (error) => error,
+    );
+    steps.push({
+      name: 'upload_beyond_ceiling_rejected',
+      ok: overflow !== null && (overflow as { status?: number }).status === 507,
+      detail: { status: (overflow as { status?: number } | null)?.status ?? 'accepted' },
+    });
+
+    const single = await createTransfer({
+      files: [{ name: 'too-big.mov', size: 419430400 + 1, type: 'video/quicktime' }],
+      password: 'capacity-123',
+      ip: 'selftest-capacity-single',
+      userAgent: 'clipbridge-selftest',
+    }).then(
+      () => null,
+      (error) => error,
+    );
+    steps.push({
+      name: 'file_over_ceiling_rejected',
+      ok: single !== null && (single as { status?: number }).status === 507,
+      detail: { status: (single as { status?: number } | null)?.status ?? 'accepted' },
+    });
+  } catch (error) {
+    steps.push({ name: 'capacity_exception', ok: false, detail: (error as Error).message });
+  } finally {
+    if (held) await ownerDelete(held.publicId, held.uploadToken).catch(() => undefined);
+  }
+
+  const after = await getCapacity();
+  steps.push({
+    name: 'ceiling_released_after_abort',
+    ok: after.availableBytes === before.availableBytes,
+    detail: { before: before.availableBytes, after: after.availableBytes },
+  });
+  return steps;
+}
+
+/** Backdate a live transfer, run the scheduled sweep, prove the objects are
+ *  gone and the bytes came back to the ledger. */
+async function expiryTest(): Promise<Step[]> {
+  const steps: Step[] = [];
+  const before = await getCapacity();
+  const payload = Buffer.alloc(1024, 3);
+  let created: { publicId: string; uploadToken: string; transferId?: string; fileId?: string } | null = null;
+
+  try {
+    const transfer = await createTransfer({
+      files: [{ name: 'expiring.mov', size: payload.length, type: 'video/quicktime' }],
+      password: 'expiry-123',
+      ip: 'selftest-expiry',
+      userAgent: 'clipbridge-selftest',
+    });
+    created = { publicId: transfer.publicId, uploadToken: transfer.uploadToken, fileId: transfer.files[0].id };
+    const urls = await issueUploadUrls(transfer.publicId, transfer.uploadToken, { fileId: transfer.files[0].id });
+    await putBytes(urls.urls[0].url, payload);
+    await finalizeUpload(transfer.publicId, transfer.uploadToken, [
+      { fileId: transfer.files[0].id, size: payload.length, chunks: [{ index: 0, sha256: sha256(payload) }] },
+    ]);
+
+    const transferRow = await selectOne<{ id: string }>(TABLES.transfers, `public_id=eq.${transfer.publicId}&select=id`);
+    const chunks = await select<{ object_path: string }>(TABLES.chunks, `transfer_id=eq.${transferRow!.id}&select=object_path`);
+    const objectPath = chunks[0]!.object_path;
+
+    const stored = await getCapacity();
+    steps.push({ name: 'live_transfer_counts_towards_capacity', ok: stored.storedBytes >= payload.length, detail: stored });
+
+    // backdate: created_at 13 h ago, expires_at 1 h ago (satisfies the check constraint)
+    await update(
+      TABLES.transfers,
+      `public_id=eq.${transfer.publicId}`,
+      {
+        created_at: new Date(Date.now() - 13 * 3600 * 1000).toISOString(),
+        expires_at: new Date(Date.now() - 3600 * 1000).toISOString(),
+      },
+    );
+
+    const expiredUnlock = await unlockTransfer(transfer.publicId, 'expiry-123', 'selftest-expiry').then(
+      () => false,
+      (error) => (error as { status?: number }).status === 410,
+    );
+    steps.push({ name: 'expired_transfer_refuses_unlock', ok: expiredUnlock });
+
+    const sweep = await runCleanup(10);
+    steps.push({
+      name: 'scheduled_sweep_claimed_expired_transfer',
+      ok: sweep.purged.some((outcome) => outcome.publicId === transfer.publicId && outcome.ok),
+      detail: { claimed: sweep.claimed, purged: sweep.purged.length },
+    });
+
+    const gone = await getObjectInfo(objectPath);
+    steps.push({ name: 'expired_objects_deleted_from_storage', ok: gone.exists === false });
+
+    const after = await getCapacity();
+    steps.push({
+      name: 'capacity_recycled_after_expiry',
+      ok: after.availableBytes === before.availableBytes,
+      detail: { before: before.availableBytes, after: after.availableBytes },
+    });
+
+    const metadata = await selectOne<{ status: string; stored_bytes: number }>(
+      TABLES.transfers,
+      `public_id=eq.${transfer.publicId}&select=status,stored_bytes`,
+    );
+    steps.push({
+      name: 'metadata_marked_deleted',
+      ok: metadata?.status === 'deleted' && Number(metadata?.stored_bytes) === 0,
+      detail: metadata,
+    });
+    created = null; // already deleted by the sweep
+  } catch (error) {
+    steps.push({ name: 'expiry_exception', ok: false, detail: (error as Error).message });
+  } finally {
+    if (created) await ownerDelete(created.publicId, created.uploadToken).catch(() => undefined);
+  }
+
+  return steps;
+}
+
+/** A truncated segment must never be promoted to a downloadable transfer. */
+async function mismatchTest(): Promise<Step[]> {
+  const steps: Step[] = [];
+  const payload = Buffer.alloc(4096, 11);
+  let created: { publicId: string; uploadToken: string } | null = null;
+
+  try {
+    const transfer = await createTransfer({
+      files: [{ name: 'truncated.mov', size: payload.length, type: 'video/quicktime' }],
+      password: 'mismatch-123',
+      ip: 'selftest-mismatch',
+      userAgent: 'clipbridge-selftest',
+    });
+    created = { publicId: transfer.publicId, uploadToken: transfer.uploadToken };
+    const urls = await issueUploadUrls(transfer.publicId, transfer.uploadToken, { fileId: transfer.files[0].id });
+
+    // deliberately short upload: 100 bytes instead of 4096
+    await putBytes(urls.urls[0].url, payload.subarray(0, 100));
+
+    const finalized = await finalizeUpload(transfer.publicId, transfer.uploadToken, [
+      { fileId: transfer.files[0].id, size: payload.length, chunks: [{ index: 0, sha256: sha256(payload.subarray(0, 100)) }] },
+    ]).then(
+      () => null,
+      (error) => error as { status?: number; details?: { missing?: Array<{ reason: string }> } },
+    );
+
+    steps.push({
+      name: 'truncated_segment_blocks_finalize',
+      ok: finalized !== null && finalized.status === 409,
+      detail: finalized?.details?.missing ?? null,
+    });
+
+    const stillUploading = await selectOne<{ status: string }>(
+      TABLES.transfers,
+      `public_id=eq.${transfer.publicId}&select=status`,
+    );
+    steps.push({ name: 'failed_upload_stays_unpublished', ok: stillUploading?.status === 'uploading', detail: stillUploading });
+
+    // resuming with the full payload must succeed
+    await putBytes(urls.urls[0].url, payload);
+    const retried = await finalizeUpload(transfer.publicId, transfer.uploadToken, [
+      { fileId: transfer.files[0].id, size: payload.length, chunks: [{ index: 0, sha256: sha256(payload) }] },
+    ]).then(
+      () => true,
+      () => false,
+    );
+    steps.push({ name: 'resume_after_failed_upload_succeeds', ok: retried });
+  } catch (error) {
+    steps.push({ name: 'mismatch_exception', ok: false, detail: (error as Error).message });
+  } finally {
+    if (created) await ownerDelete(created.publicId, created.uploadToken).catch(() => undefined);
+  }
+
+  return steps;
+}
+
+const MODES: Record<string, () => Promise<Step[]>> = {
+  storage: storageTest,
+  lifecycle: lifecycleTest,
+  guards: guardsTest,
+  concurrency: concurrencyTest,
+  capacity: capacityTest,
+  expiry: expiryTest,
+  mismatch: mismatchTest,
+};
+
