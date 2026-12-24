@@ -11,7 +11,7 @@ export function SiteHeader() {
         </Link>
         <nav className="nav-links" aria-label="Primary">
           <Link href="/upload" className="btn btn-ghost btn-sm">
-            Send a clip
+            Send clips & photos
           </Link>
         </nav>
       </div>

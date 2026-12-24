@@ -108,6 +108,16 @@ export function VideoIcon(props: IconProps) {
   );
 }
 
+export function PhotoIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.4" />
+      <circle cx="9" cy="10" r="1.7" />
+      <path d="m5.5 17.5 4.3-4.7a1.6 1.6 0 0 1 2.4 0L18.5 17.5" />
+    </svg>
+  );
+}
+
 export function CheckIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

@@ -2,9 +2,9 @@
 
 **Your clips. Full quality. No compromise.**
 
-ClipBridge sends original iPhone recordings to an Android phone (or any device) **without touching a single
-byte of the video stream**. No transcoding, no HEVC→H.264 conversion, no HDR stripping, no resolution or frame-rate
-changes. Files are password-protected, self-destruct after 12 hours, and live inside a hard **400 MB** application
+ClipBridge sends original iPhone recordings **and photos** to an Android phone (or any device) **without touching a
+single byte of the media stream**. No transcoding, no HEVC→H.264 conversion, no HDR stripping, no resolution or
+frame-rate changes, no JPEG re-encode. Files are password-protected, self-destruct after 12 hours, and live inside a hard **400 MB** application
 storage ceiling that costs **exactly $0** to run.
 
 - Live app: **https://clipbridge-seven.vercel.app**
@@ -36,6 +36,7 @@ storage ceiling that costs **exactly $0** to run.
 | --- | --- |
 | Original-quality transfer | Objects are opaque byte sequences; there is no encoder anywhere in the codebase |
 | iPhone formats (MOV, MP4, HEVC/H.265, H.264, 10-bit HDR) | Accepted by extension + MIME sniffing, stored verbatim (`isAcceptableVideo`) |
+| Photos (JPEG, HEIC/HEIF, PNG, WebP, GIF, AVIF) | Same pipeline as videos — same chunking, checksums, private bucket, 12 h expiry (`isAcceptableImage` / `isAcceptableMedia`) |
 | 400 MB active storage, never exceeded | Postgres ledger with `SELECT … FOR UPDATE` reservations and a `CHECK` constraint |
 | Reserve before upload, release on failure/expiry | `cliphub_reserve_storage` / `release_reservation` / `finalize_purge` |
 | Simultaneous uploads safe | One row lock serialises every reservation; verified with a race test |

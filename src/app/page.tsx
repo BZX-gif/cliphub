@@ -44,12 +44,12 @@ export default async function HomePage() {
           </h1>
 
           <p className="bz-tagline reveal" style={{ '--delay': '120ms' } as React.CSSProperties}>
-            Your clips. Full quality. No compromise.
+            Your clips & photos. Full quality. No compromise.
           </p>
 
           <div className="bz-actions reveal" style={{ '--delay': '180ms' } as React.CSSProperties}>
             <Link href="/upload" className="btn btn-lg bz-cta">
-              <UploadIcon size={17} /> Send a clip
+              <UploadIcon size={17} /> Send clips & photos
             </Link>
           </div>
 

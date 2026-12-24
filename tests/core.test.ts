@@ -7,7 +7,10 @@ import {
   availableBytes,
   chunkCount,
   formatBytes,
+  isAcceptableImage,
+  isAcceptableMedia,
   isAcceptableVideo,
+  isImageFile,
   isValidPassword,
   normalizeMime,
   objectPathFor,
@@ -106,7 +109,7 @@ test('accepts the formats an iPhone actually produces', () => {
   assert.ok(isAcceptableVideo({ name: 'screen.mkv', type: 'video/x-matroska' }));
 });
 
-test('rejects non-video files', () => {
+test('isAcceptableVideo stays video-only (photos are checked separately)', () => {
   assert.ok(!isAcceptableVideo({ name: 'photo.jpg', type: 'image/jpeg' }));
   assert.ok(!isAcceptableVideo({ name: 'IMG_0001.HEIC', type: 'image/heic' }));
   assert.ok(!isAcceptableVideo({ name: 'notes.txt', type: 'text/plain' }));
@@ -114,11 +117,50 @@ test('rejects non-video files', () => {
   assert.ok(!isAcceptableVideo({ name: 'noextension', type: 'video/mp4' }));
 });
 
+/* ------------------------------------------------------------ photo rules -- */
+
+test('accepts the photo formats phones actually produce', () => {
+  assert.ok(isAcceptableImage({ name: 'IMG_0001.HEIC', type: 'image/heic' }));
+  assert.ok(isAcceptableImage({ name: 'IMG_0002.JPEG', type: 'image/jpeg' }));
+  assert.ok(isAcceptableImage({ name: 'screenshot.PNG', type: 'image/png' }));
+  assert.ok(isAcceptableImage({ name: 'sticker.webp', type: 'image/webp' }));
+  assert.ok(isAcceptableImage({ name: 'anim.gif', type: 'image/gif' }));
+  assert.ok(isAcceptableImage({ name: 'IMG_0003.HEIC', type: '' }), 'iOS sometimes reports no MIME type');
+  assert.ok(isAcceptableImage({ name: 'IMG_0004.JPG', type: 'application/octet-stream' }));
+});
+
+test('rejects non-image files', () => {
+  assert.ok(!isAcceptableImage({ name: 'clip.mov', type: 'video/quicktime' }));
+  assert.ok(!isAcceptableImage({ name: 'notes.txt', type: 'text/plain' }));
+  assert.ok(!isAcceptableImage({ name: 'payload.html', type: 'text/html' }));
+  assert.ok(!isAcceptableImage({ name: 'noextension', type: 'image/jpeg' }));
+});
+
+test('isAcceptableMedia accepts videos and photos but nothing else', () => {
+  assert.ok(isAcceptableMedia({ name: 'IMG_0001.MOV', type: 'video/quicktime' }));
+  assert.ok(isAcceptableMedia({ name: 'IMG_0001.HEIC', type: 'image/heic' }));
+  assert.ok(isAcceptableMedia({ name: 'holiday.JPG', type: '' }));
+  assert.ok(!isAcceptableMedia({ name: 'notes.txt', type: 'text/plain' }));
+  assert.ok(!isAcceptableMedia({ name: 'payload.html', type: 'text/html' }));
+  assert.ok(!isAcceptableMedia({ name: 'archive.zip', type: 'application/zip' }));
+  assert.ok(!isAcceptableMedia({ name: 'noextension', type: 'video/mp4' }));
+});
+
+test('isImageFile picks the photo icon for photos, even with a missing MIME type', () => {
+  assert.ok(isImageFile({ name: 'IMG_0001.HEIC', type: 'image/heic' }));
+  assert.ok(isImageFile({ name: 'holiday.jpg', type: '' }));
+  assert.ok(!isImageFile({ name: 'clip.MOV', type: 'video/quicktime' }));
+  assert.ok(!isImageFile({ name: 'clip.mov', type: '' }));
+});
+
 test('normalizeMime fills in missing types from the extension', () => {
   assert.equal(normalizeMime('', 'a.mov'), 'video/quicktime');
   assert.equal(normalizeMime('application/octet-stream', 'b.mp4'), 'video/mp4');
   assert.equal(normalizeMime('video/hevc', 'c.mov'), 'video/hevc');
   assert.equal(normalizeMime(undefined, 'd.unknown'), 'application/octet-stream');
+  assert.equal(normalizeMime('', 'photo.jpg'), 'image/jpeg');
+  assert.equal(normalizeMime('application/octet-stream', 'IMG_0001.HEIC'), 'image/heic');
+  assert.equal(normalizeMime(undefined, 'screenshot.png'), 'image/png');
 });
 
 test('password policy', () => {

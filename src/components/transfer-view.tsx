@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { RETENTION_HOURS, formatBytes } from '@/lib/config';
+import { RETENTION_HOURS, formatBytes, isImageFile } from '@/lib/config';
 import { timeLeft, shortHash } from '@/lib/format';
 import { ApiError, api, clearGrant, copyText, readGrant, saveGrant } from '@/lib/api-client';
 import {
@@ -14,6 +14,7 @@ import {
   CopyIcon,
   DownloadIcon,
   LockIcon,
+  PhotoIcon,
   RefreshIcon,
   ShieldIcon,
   TrashIcon,
@@ -320,7 +321,11 @@ export function TransferView({ publicId }: { publicId: string }) {
                 {session.files.map((file) => (
                   <li className="file-row" key={file.id}>
                     <span className="file-glyph" aria-hidden>
-                      <VideoIcon size={15} />
+                      {isImageFile({ name: file.name, type: file.mime }) ? (
+                        <PhotoIcon size={15} />
+                      ) : (
+                        <VideoIcon size={15} />
+                      )}
                     </span>
                     <span className="file-meta">
                       <span className="file-name truncate">{file.name}</span>

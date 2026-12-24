@@ -10,11 +10,12 @@ import {
   RETENTION_HOURS,
   availableBytes,
   formatBytes,
-  isAcceptableVideo,
+  isAcceptableMedia,
+  isImageFile,
 } from '@/lib/config';
 import { ApiError, api, saveOwner } from '@/lib/api-client';
 import { useUploadSession, type CreatedTransfer } from '@/components/upload-session';
-import { AlertIcon, EyeIcon, EyeOffIcon, LockIcon, TrashIcon, UploadIcon, VideoIcon, XIcon } from '@/components/icons';
+import { AlertIcon, EyeIcon, EyeOffIcon, LockIcon, PhotoIcon, TrashIcon, UploadIcon, VideoIcon, XIcon } from '@/components/icons';
 
 interface StatusResponse {
   configured: boolean;
@@ -73,8 +74,8 @@ export default function UploadPage() {
       const accepted: File[] = [];
       const problems: string[] = [];
       for (const file of list) {
-        if (!isAcceptableVideo({ name: file.name, type: file.type })) {
-          problems.push(`${file.name} is not a supported video format`);
+        if (!isAcceptableMedia({ name: file.name, type: file.type })) {
+          problems.push(`${file.name} is not a supported video or photo format`);
           continue;
         }
         if (file.size > MAX_TOTAL_BYTES) {
@@ -164,9 +165,10 @@ export default function UploadPage() {
                 <UploadIcon size={20} />
               </div>
               <div className="stack" style={{ gap: 4 }}>
-                <span style={{ fontWeight: 600, fontSize: 15 }}>Select videos</span>
+                <span style={{ fontWeight: 600, fontSize: 15 }}>Select videos & photos</span>
                 <span className="small">
-                  MOV · MP4 · HEVC · HDR — up to {MAX_FILES_PER_TRANSFER} files, {formatBytes(MAX_TOTAL_BYTES)} total
+                  MOV · MP4 · HEVC · HDR · JPEG · HEIC · PNG — up to {MAX_FILES_PER_TRANSFER} files,{' '}
+                  {formatBytes(MAX_TOTAL_BYTES)} total
                 </span>
               </div>
               <button
@@ -180,13 +182,13 @@ export default function UploadPage() {
               <input
                 ref={inputRef}
                 type="file"
-                accept="video/*,.mov,.mp4,.m4v,.hevc"
+                accept="video/*,image/*,.mov,.mp4,.m4v,.hevc,.jpg,.jpeg,.png,.heic,.heif,.webp,.gif,.avif"
                 multiple
                 onChange={(event) => {
                   handleFiles(event.target.files);
                   event.target.value = '';
                 }}
-                aria-label="Video files"
+                aria-label="Video and photo files"
               />
             </div>
 
@@ -215,7 +217,11 @@ export default function UploadPage() {
                   {files.map((file, index) => (
                     <li className="file-row" key={`${file.name}-${file.size}-${index}`}>
                       <span className="file-glyph" aria-hidden>
-                        <VideoIcon size={16} />
+                        {isImageFile({ name: file.name, type: file.type }) ? (
+                          <PhotoIcon size={16} />
+                        ) : (
+                          <VideoIcon size={16} />
+                        )}
                       </span>
                       <span className="file-meta">
                         <span className="file-name truncate">{file.name}</span>

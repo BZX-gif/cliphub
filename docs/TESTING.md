@@ -26,7 +26,7 @@ curl -s -X POST "https://clipbridge-seven.vercel.app/api/admin/selftest?mode=lif
 | --- | --- |
 | Capacity math | chunk planning contiguity/coverage/50 MB ceiling, `availableBytes` never negative, formatting |
 | Filenames | traversal (`-..-etc-passwd`), NUL stripping, unicode/NFC, 180-char cap, extension preservation |
-| Format acceptance | MOV, MP4, HEVC/H.265, no-MIME-but-video rejected, `normalizeMime` |
+| Format acceptance | MOV, MP4, HEVC/H.265, no-MIME-but-video rejected, photos (JPEG/HEIC/PNG/WebP) accepted by `isAcceptableMedia`, non-media rejected, `normalizeMime` (video + image) |
 | Passwords | minimum length, class requirements, scrypt hash/verify, per-transfer salting, Unicode normalisation |
 | Grants | sign/verify round trip, expiry, tamper detection, wrong secret, version mismatch, constant-time compare |
 | Randomness | token entropy/length, base64url alphabet |
