@@ -10,12 +10,12 @@ export const metadata: Metadata = {
     template: password_title_template(),
   },
   description:
-    'Send original iPhone videos to Android (or anywhere) byte-for-byte: no compression, no conversion, no quality loss. Password-protected links that self-destruct after 12 hours.',
+    'Send original iPhone videos and photos to Android (or anywhere) byte-for-byte: no compression, no conversion, no quality loss. Password-protected links that self-destruct after 12 hours.',
   applicationName: 'BlazeZoneX',
-  keywords: ['video transfer', 'original quality', 'iPhone to Android', 'MOV', 'HEVC', 'HDR', 'no compression'],
+  keywords: ['video transfer', 'photo transfer', 'original quality', 'iPhone to Android', 'MOV', 'HEVC', 'HDR', 'HEIC', 'no compression'],
   openGraph: {
     title: 'BlazeZoneX',
-    description: 'Original-quality, password-protected video transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
+    description: 'Original-quality, password-protected video and photo transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
     type: 'website',
     siteName: 'BlazeZoneX',
     images: [
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'BlazeZoneX',
-    description: 'Original-quality, password-protected video transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
+    description: 'Original-quality, password-protected video and photo transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
     images: ['/og.png'],
   },
   robots: { index: true, follow: true },

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { RETENTION_HOURS, formatBytes } from '@/lib/config';
+import { RETENTION_HOURS, formatBytes, isImageFile } from '@/lib/config';
 import { timeLeft, shortHash } from '@/lib/format';
 import { ApiError, api, copyText, forgetOwner, readOwner, type OwnerRecord } from '@/lib/api-client';
 import {
@@ -15,6 +15,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   LockIcon,
+  PhotoIcon,
   ShieldIcon,
   TrashIcon,
   VideoIcon,
@@ -214,7 +215,11 @@ export function SentView({ publicId }: { publicId: string }) {
               {files.map((file) => (
                 <li className="file-row" key={file.id}>
                   <span className="file-glyph" aria-hidden>
-                    <VideoIcon size={15} />
+                    {isImageFile({ name: file.name, type: file.mime }) ? (
+                      <PhotoIcon size={15} />
+                    ) : (
+                      <VideoIcon size={15} />
+                    )}
                   </span>
                   <span className="file-meta">
                     <span className="file-name truncate">{file.name}</span>

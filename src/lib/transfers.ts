@@ -11,7 +11,7 @@ import {
   UPLOAD_WINDOW_MINUTES,
   availableBytes,
   isValidPassword,
-  isAcceptableVideo,
+  isAcceptableMedia,
   normalizeMime,
   objectPathFor,
   planChunks,
@@ -132,9 +132,9 @@ export interface CreateTransferResult {
 export async function createTransfer(input: CreateTransferInput): Promise<CreateTransferResult> {
   const { files, password, ip } = input;
 
-  if (!Array.isArray(files) || files.length === 0) throw Errors.badRequest('Select at least one video.');
+  if (!Array.isArray(files) || files.length === 0) throw Errors.badRequest('Select at least one video or photo.');
   if (files.length > MAX_FILES_PER_TRANSFER) {
-    throw Errors.badRequest(`A transfer can hold at most ${MAX_FILES_PER_TRANSFER} videos.`);
+    throw Errors.badRequest(`A transfer can hold at most ${MAX_FILES_PER_TRANSFER} files.`);
   }
   if (!isValidPassword(password)) throw Errors.badRequest('Choose a password with at least 6 characters.');
 
@@ -147,8 +147,8 @@ export async function createTransfer(input: CreateTransferInput): Promise<Create
     if (size > MAX_FILE_BYTES) {
       throw Errors.capacity(`"${String(raw?.name).slice(0, 80)}" is larger than the 400 MB transfer limit.`);
     }
-    if (!isAcceptableVideo({ name: String(raw?.name ?? ''), type: raw?.type })) {
-      throw Errors.badRequest(`"${String(raw?.name).slice(0, 80)}" is not a supported video file.`);
+    if (!isAcceptableMedia({ name: String(raw?.name ?? ''), type: raw?.type })) {
+      throw Errors.badRequest(`"${String(raw?.name).slice(0, 80)}" is not a supported video or photo file.`);
     }
     const name = sanitizeFileName(raw?.name);
     normalised.push({ name, size, mime: normalizeMime(raw?.type, name) });

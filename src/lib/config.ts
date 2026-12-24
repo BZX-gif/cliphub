@@ -93,27 +93,64 @@ export function sanitizeFileName(name: unknown, fallback = 'clip.mp4'): string {
   return cleaned;
 }
 
-const ALLOWED_EXTENSIONS = new Set([
+const ALLOWED_VIDEO_EXTENSIONS = new Set([
   'mov', 'mp4', 'm4v', 'qt', 'hevc', 'h265', 'h264', 'avi', 'mkv', 'webm', '3gp', 'ts', 'mts', 'm2ts', 'mpeg', 'mpg', 'dv', 'insv', 'lrv',
 ]);
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set([
+  'jpg', 'jpeg', 'jpe', 'png', 'heic', 'heif', 'webp', 'gif', 'avif', 'bmp', 'tif', 'tiff',
+]);
+
+function fileExtension(name: string): string {
+  return name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+}
+
+function hasAcceptableType(type: string, allowed: readonly string[], prefix: string): boolean {
+  if (!type) return true; // iOS often reports an empty type for MOV/HDR clips and HEIC photos
+  if (type.startsWith(prefix)) return true;
+  return allowed.includes(type);
+}
 
 /** iPhone/Android recordings use a wide, inconsistent set of MIME types. We
  *  accept video/*, application/octet-stream and known Apple/QuickTime types,
  *  and additionally require a plausible video file extension. Never transcode. */
 export function isAcceptableVideo(file: { name: string; type?: string }): boolean {
-  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
-  if (!ALLOWED_EXTENSIONS.has(ext)) return false;
+  if (!ALLOWED_VIDEO_EXTENSIONS.has(fileExtension(file.name))) return false;
   const type = (file.type || '').toLowerCase();
-  if (!type) return true; // iOS often reports an empty type for MOV/HDR clips
-  if (type.startsWith('video/')) return true;
-  return [
-    'application/octet-stream',
-    'application/mp4',
-    'application/quicktime',
-    'application/x-m4v',
-    'application/vnd.apple.mpegurl',
-    'binary/octet-stream',
-  ].includes(type);
+  return hasAcceptableType(
+    type,
+    [
+      'application/octet-stream',
+      'application/mp4',
+      'application/quicktime',
+      'application/x-m4v',
+      'application/vnd.apple.mpegurl',
+      'binary/octet-stream',
+    ],
+    'video/',
+  );
+}
+
+/** Photos travel through exactly the same byte-preserving pipeline as videos:
+ *  same chunking, same checksums, same private bucket, same 12-hour expiry.
+ *  Only the extension allow-list and MIME check differ. */
+export function isAcceptableImage(file: { name: string; type?: string }): boolean {
+  if (!ALLOWED_IMAGE_EXTENSIONS.has(fileExtension(file.name))) return false;
+  const type = (file.type || '').toLowerCase();
+  return hasAcceptableType(type, ['application/octet-stream', 'binary/octet-stream'], 'image/');
+}
+
+/** A transfer may mix videos and photos freely. */
+export function isAcceptableMedia(file: { name: string; type?: string }): boolean {
+  return isAcceptableVideo(file) || isAcceptableImage(file);
+}
+
+/** Loose check used for UI chrome (icons, labels): a file counts as a photo
+ *  if its MIME type says so, or — when the type is missing/generic — if the
+ *  extension looks like one. */
+export function isImageFile(file: { name: string; type?: string }): boolean {
+  if ((file.type || '').toLowerCase().startsWith('image/')) return true;
+  return ALLOWED_IMAGE_EXTENSIONS.has(fileExtension(file.name));
 }
 
 export function normalizeMime(type: string | undefined, name: string): string {
@@ -135,6 +172,18 @@ export function normalizeMime(type: string | undefined, name: string): string {
     mts: 'video/mp2t',
     m2ts: 'video/mp2t',
     ts: 'video/mp2t',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    jpe: 'image/jpeg',
+    png: 'image/png',
+    heic: 'image/heic',
+    heif: 'image/heif',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    avif: 'image/avif',
+    bmp: 'image/bmp',
+    tif: 'image/tiff',
+    tiff: 'image/tiff',
   };
   return map[ext] ?? 'application/octet-stream';
 }

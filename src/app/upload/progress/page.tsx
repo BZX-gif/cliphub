@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { formatBytes } from '@/lib/config';
+import { formatBytes, isImageFile } from '@/lib/config';
 import { timeLeft } from '@/lib/format';
 import { formatBytes as fbytes } from '@/lib/config';
 import { ApiError, api } from '@/lib/api-client';
 import { useUploadSession } from '@/components/upload-session';
 import { runUpload, type UploadState } from '@/lib/upload-engine';
-import { AlertIcon, ArrowRightIcon, CheckIcon, ClockIcon, RefreshIcon, UploadIcon, VideoIcon, XIcon } from '@/components/icons';
+import { AlertIcon, ArrowRightIcon, CheckIcon, ClockIcon, PhotoIcon, RefreshIcon, UploadIcon, VideoIcon, XIcon } from '@/components/icons';
 
 const ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
@@ -226,7 +226,13 @@ export default function UploadProgressPage() {
               return (
                 <li className={`file-row ${progress?.status === 'error' ? 'is-error' : ''}`} key={file.id}>
                   <span className="file-glyph" aria-hidden>
-                    {progress?.status === 'done' ? <CheckIcon size={15} /> : <VideoIcon size={15} />}
+                    {progress?.status === 'done' ? (
+                      <CheckIcon size={15} />
+                    ) : isImageFile({ name: file.name, type: file.mime }) ? (
+                      <PhotoIcon size={15} />
+                    ) : (
+                      <VideoIcon size={15} />
+                    )}
                   </span>
                   <span className="file-meta">
                     <span className="file-name truncate">{file.name}</span>
