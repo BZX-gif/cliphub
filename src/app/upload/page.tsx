@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   MAX_FILES_PER_TRANSFER,
+  MAX_FILE_BYTES,
   MAX_TOTAL_BYTES,
+  MAX_UPLOAD_BYTES,
   MIN_PASSWORD_LENGTH,
   RETENTION_HOURS,
   availableBytes,
@@ -55,7 +57,8 @@ export default function UploadPage() {
   const totalBytes = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
   const capacity = status?.capacity ?? null;
   const free = capacity ? availableBytes(capacity) : MAX_TOTAL_BYTES;
-  const overLimit = totalBytes > free;
+  const overUploadCap = totalBytes > MAX_UPLOAD_BYTES;
+  const overLimit = totalBytes > free || overUploadCap;
   const overCount = files.length > MAX_FILES_PER_TRANSFER;
   const passwordTooShort = password.length > 0 && password.length < MIN_PASSWORD_LENGTH;
 
@@ -78,8 +81,8 @@ export default function UploadPage() {
           problems.push(`${file.name} is not a supported video or photo format`);
           continue;
         }
-        if (file.size > MAX_TOTAL_BYTES) {
-          problems.push(`${file.name} is larger than the ${formatBytes(MAX_TOTAL_BYTES)} limit`);
+        if (file.size > MAX_FILE_BYTES) {
+          problems.push(`${file.name} is larger than the ${formatBytes(MAX_FILE_BYTES)} single-file limit`);
           continue;
         }
         accepted.push(file);
@@ -168,7 +171,7 @@ export default function UploadPage() {
                 <span style={{ fontWeight: 600, fontSize: 15 }}>Select videos & photos</span>
                 <span className="small">
                   MOV · MP4 · HEVC · HDR · JPEG · HEIC · PNG — up to {MAX_FILES_PER_TRANSFER} files,{' '}
-                  {formatBytes(MAX_TOTAL_BYTES)} total
+                  {formatBytes(MAX_UPLOAD_BYTES)} per transfer, {formatBytes(MAX_FILE_BYTES)} per file
                 </span>
               </div>
               <button
@@ -257,7 +260,14 @@ export default function UploadPage() {
                   <span>{error.message}</span>
                   {error.code === 'capacity_exceeded' && (
                     <span className="small" style={{ color: 'inherit' }}>
-                      Storage frees up as transfers expire ({RETENTION_HOURS} h) or recipients confirm their download.
+                      Storage frees up as transfers expire ({RETENTION_HOURS} h) or recipients confirm their download
+                      — confirm on the other device to reclaim the space immediately.
+                    </span>
+                  )}
+                  {error.code === 'upload_too_large' && (
+                    <span className="small" style={{ color: 'inherit' }}>
+                      One transfer is capped at {formatBytes(MAX_UPLOAD_BYTES)} so downloads stay in the free tier. Split the
+                      clips into two transfers, or compress the source before sending.
                     </span>
                   )}
                 </div>
@@ -284,7 +294,7 @@ export default function UploadPage() {
                   ? statusError
                   : status?.configured === false
                     ? status.message ?? 'Storage not connected yet.'
-                    : `This transfer needs ${formatBytes(totalBytes)}. ${formatBytes(MAX_TOTAL_BYTES)} total ceiling.`}
+                    : `This transfer needs ${formatBytes(totalBytes)}. ${formatBytes(MAX_UPLOAD_BYTES)} per transfer; ${formatBytes(free)} free right now.`}
               </p>
             </div>
 
@@ -340,7 +350,12 @@ export default function UploadPage() {
               <div className="note note-warn upload-hint" role="status">
                 <AlertIcon size={16} />
                 <div className="stack" style={{ gap: 4 }}>
-                  {overLimit && <span>Too large: remove files until the total fits in the available space.</span>}
+                  {overUploadCap && (
+                    <span>Too large for one transfer: the cap is {formatBytes(MAX_UPLOAD_BYTES)}. Send these files in two transfers.</span>
+                  )}
+                  {!overUploadCap && overLimit && (
+                    <span>Not enough free space right now: {formatBytes(free)} available. Confirm a finished transfer on your other device to free it instantly.</span>
+                  )}
                   {overCount && <span>Maximum {MAX_FILES_PER_TRANSFER} files per transfer.</span>}
                   {passwordTooShort && <span>Password must be at least {MIN_PASSWORD_LENGTH} characters.</span>}
                 </div>

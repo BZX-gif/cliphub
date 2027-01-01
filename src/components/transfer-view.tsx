@@ -196,8 +196,8 @@ export function TransferView({ publicId }: { publicId: string }) {
               </div>
               <h1 className="h2">Deleted. Space recycled.</h1>
               <p className="lede" style={{ fontSize: '0.98rem' }}>
-                Thanks for confirming. Every stored segment of this transfer has been removed and the 400 MB budget is
-                available again.
+                Thanks for confirming. Every stored segment of this transfer has been removed and that space is
+                available again for the next transfer.
               </p>
             </div>
             <Link href="/" className="btn btn-block">

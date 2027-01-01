@@ -10,6 +10,11 @@ Everything below uses free tiers only. No step requires a payment method.
    * `supabase/migrations/0001_clipbridge.sql` — schema, tables, capacity functions, private bucket, grants
    * `supabase/migrations/0002_postgrest_bridge.sql` — `public.cliphub_*` views + RPC wrappers so PostgREST can reach
      the core without exposing a custom schema
+   * `supabase/migrations/0003_raise_capacity.sql` — raises the ledger ceiling from 400 MiB to 900 MiB and installs
+     `public.cliphub_set_capacity_bytes(bigint)`. **Existing installs only need this one**, and it can be run on its
+     own (`select public.cliphub_set_capacity_bytes(943718400);`) to raise the live ceiling without a redeploy. The
+     app also self-heals: whenever it sees `max_bytes` out of step with `MAX_TOTAL_BYTES` it calls the same function
+     once, so a deploy alone is enough once the function exists.
 3. Confirm the bucket exists and is private:
 
    ```sql
@@ -95,6 +100,17 @@ Modes: `storage`, `lifecycle`, `guards`, `concurrency`, `capacity`, `expiry`, `m
 ## 6. Cost guardrails
 
 * Hobby plan, no card on file → no automatic charges are possible; exceeding a limit pauses the feature instead.
-* Application ceiling 400 MB ≪ 1 GB storage allowance, so storage cannot cross the free threshold.
+* Application ceiling 900 MiB ≪ 1 GB storage allowance, so storage cannot cross the free threshold.
+
+### Changing the ceiling later
+
+```sql
+-- raise (or lower) the live ceiling; refuses to go below bytes already stored
+select public.cliphub_set_capacity_bytes(943718400);  -- 900 MiB, the current policy
+select cliphub.capacity_snapshot();                   -- verify
+```
+
+Then set `MAX_TOTAL_BYTES` / `MAX_UPLOAD_BYTES` in `src/lib/config.ts` to the same numbers and redeploy — the app
+keeps the two in sync from then on. Never set the ceiling above ~950 MiB: the free allowance is 1 GB.
 * File bytes bypass Vercel entirely, so function/transfer quotas are used only for JSON metadata.
 * No paid add-ons are enabled: no image optimisation service, no analytics, no third-party upload service.

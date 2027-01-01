@@ -3,7 +3,9 @@ import test from 'node:test';
 
 import {
   CHUNK_SIZE,
+  MAX_FILE_BYTES,
   MAX_TOTAL_BYTES,
+  MAX_UPLOAD_BYTES,
   availableBytes,
   chunkCount,
   formatBytes,
@@ -18,6 +20,24 @@ import {
   sanitizeFileName,
 } from '../src/lib/config';
 import { hashPassword, randomToken, safeEqual, sha256Hex, signGrant, verifyGrant, verifyPassword } from '../src/lib/crypto';
+
+/* ------------------------------------------------------------ free-tier caps -- */
+
+test('storage policy stays inside the Supabase Free allowance (1 GB)', () => {
+  const GIB = 1024 * 1024 * 1024;
+  assert.equal(MAX_TOTAL_BYTES, 900 * 1024 * 1024);
+  assert.equal(MAX_UPLOAD_BYTES, 600 * 1024 * 1024);
+  assert.ok(MAX_TOTAL_BYTES < GIB, 'the ledger ceiling must leave headroom under 1 GB');
+  assert.ok(MAX_UPLOAD_BYTES < MAX_TOTAL_BYTES, 'one upload must never be able to fill the ledger');
+  assert.equal(MAX_FILE_BYTES, MAX_UPLOAD_BYTES, 'a single file is capped at one upload');
+});
+
+test('even worst-case provider accounting of one full upload fits the 1 GB allowance', () => {
+  const GIB = 1024 * 1024 * 1024;
+  // Supabase reports storage size with overhead; assume it counts 1.5x the bytes
+  // we actually stored. The largest allowed upload must still fit.
+  assert.ok(MAX_UPLOAD_BYTES * 1.5 < GIB, 'one full upload plus 50% overhead must stay under 1 GB');
+});
 
 /* ------------------------------------------------------------- chunk maths -- */
 
@@ -41,9 +61,9 @@ test('planChunks: exact and boundary sizes', () => {
   assert.deepEqual(plusOne[1], { index: 1, offset: CHUNK_SIZE, size: 1 });
 });
 
-test('planChunks: a full 400 MB transfer is contiguous, gapless and covered', () => {
-  const plan = planChunks(MAX_TOTAL_BYTES);
-  assert.equal(plan.length, chunkCount(MAX_TOTAL_BYTES));
+test('planChunks: a maximum-size single file is contiguous, gapless and covered', () => {
+  const plan = planChunks(MAX_FILE_BYTES);
+  assert.equal(plan.length, chunkCount(MAX_FILE_BYTES));
   let cursor = 0;
   for (const chunk of plan) {
     assert.equal(chunk.offset, cursor);
@@ -51,11 +71,11 @@ test('planChunks: a full 400 MB transfer is contiguous, gapless and covered', ()
     assert.ok(chunk.size <= CHUNK_SIZE, 'no chunk may exceed the object-size cap');
     cursor += chunk.size;
   }
-  assert.equal(cursor, MAX_TOTAL_BYTES, 'chunks must reconstruct the file exactly');
+  assert.equal(cursor, MAX_FILE_BYTES, 'chunks must reconstruct the file exactly');
 });
 
 test('planChunks: every chunk stays under the free-tier 50 MB object cap', () => {
-  for (const size of [1, 1024, 40 * 1024 * 1024, 50 * 1024 * 1024 - 1, MAX_TOTAL_BYTES]) {
+  for (const size of [1, 1024, 40 * 1024 * 1024, 50 * 1024 * 1024 - 1, MAX_UPLOAD_BYTES]) {
     for (const chunk of planChunks(size)) {
       assert.ok(chunk.size <= 50 * 1000 * 1000, `chunk of ${chunk.size} bytes is too large`);
     }
@@ -76,6 +96,7 @@ test('formatBytes renders human sizes', () => {
   assert.equal(formatBytes(1024), '1.00 KB');
   assert.equal(formatBytes(1024 * 1024), '1.00 MB');
   assert.equal(formatBytes(400 * 1024 * 1024, { precise: true }), '400.00 MB');
+  assert.equal(formatBytes(900 * 1024 * 1024), '900 MB');
 });
 
 /* --------------------------------------------------------------- file names -- */

@@ -57,25 +57,79 @@ window) rather than billed. There is no payment method on this account's Hobby p
 
 Source: <https://supabase.com/pricing>, <https://supabase.com/docs/guides/storage/uploads/file-limits>.
 
-## How the 400 MB ceiling relates to those allowances
+## How the 900 MB ceiling relates to those allowances
 
 | Number | Value | Owner |
 | --- | --- | --- |
-| Application ceiling | 400 MB (419,430,400 B) | our policy, enforced in Postgres |
-| Provider storage allowance | 1 GB | Supabase Free |
+| Application ceiling | 900 MiB (943,718,400 B) | our policy, enforced in Postgres |
+| Largest single upload | 600 MiB (629,145,600 B) | our policy, enforced in the API |
+| Provider storage allowance | 1 GB (1 GiB) | Supabase Free |
 | Per-object cap | 50 MB | Supabase Free → we store 32 MiB segments |
 
-The 400 MB ceiling leaves ~600 MB of headroom so that objects orphaned by a failed sweep, or an in-flight upload
+The 900 MiB ceiling leaves ~100 MiB of headroom so that objects orphaned by a failed sweep, or an in-flight upload
 during an eviction, still cannot push the account over 1 GB. The app also refuses new uploads when the ledger has no
 room (`uploadsEnabled: false` on `/api/status`).
+
+### Why not 1 GB exactly
+
+Supabase reports storage as *size on disk*, which for many small objects exceeds the summed byte lengths. A ledger
+that promises the full 1 GB could therefore overshoot the allowance and stall every upload until the next month.
+100 MiB of headroom absorbs that overhead for a normal transfer (≤ 19 objects of 32 MiB).
+
+The 600 MiB per-upload cap keeps a second safety margin: one transfer can never fill the whole ledger, so a second
+file set can always be created while the first is still waiting to be confirmed. With the 1.5x worst-case overhead
+assumption, one full 600 MiB upload is accounted as ≤ 900 MiB — still under 1 GB.
+
+### How the quota is actually measured (GB-hours)
+
+Since 2026 Supabase meters Storage as **GB-Hours averaged across the billing cycle**: the Free plan includes
+**744 GB-Hrs**, i.e. an average of 1 GB stored continuously for a month
+(<https://supabase.com/docs/guides/platform/manage-your-usage/storage-size>). That maths is very friendly to a
+short-lived-transfer design:
+
+| Scenario | GB-Hrs used | Share of the 744 GB-Hr monthly quota |
+| --- | --- | --- |
+| 900 MiB live for one hour | 0.88 | 0.12 % |
+| 900 MiB live for a full week | 147 | 20 % |
+| 900 MiB live **24/7 for the whole month** (worst conceivable case) | 654 | 88 % |
+
+So even if the ledger were pinned at the 900 MiB ceiling for an entire month, the account stays inside the free
+quota. Real usage — a handoff that lasts minutes and is deleted on confirmation — is two or three orders of
+magnitude below that.
+
+### What happens if a quota is ever crossed
+
+Free plan = **no card on file, and no overage to buy**. Supabase emails the billing address, opens a one-off grace
+period, and only if usage stays over the line do API calls return `402` until the next billing cycle
+(<https://supabase.com/docs/guides/platform/billing-faq>). Nothing is deleted and nothing is charged. The app
+degrades honestly: `/api/status` flips `uploadsEnabled` to `false`, uploads get `507`/`503`, existing links keep
+working after the restriction lifts.
+
+### The real binding limit is egress, not storage
+
+| Item | Free allowance | A full 600 MB transfer |
+| --- | --- | --- |
+| Uncached egress | 5 GB / month | ~0.6 GB for the first download of each file |
+| Cached egress (Storage CDN) | 5 GB / month | repeat downloads of the same object |
+
+Practical guidance: **≈8 first-time full-size (600 MB) downloads per month** stay inside the uncached 5 GB. Smaller
+clips (the normal case — a phone video is 50–250 MB) mean 20–100 transfers a month. If you ever see the "egress"
+warning, keep clips smaller for the rest of the cycle instead of upgrading.
+
+### Why 900 MB is effectively unlimited for personal use
+
+The ceiling applies to **live** storage, not to bytes sent per day. Space returns to the ledger as soon as the
+recipient taps "I have them — delete now", or automatically 12 h later. So a day of use looks like: send 600 MB →
+receiver confirms → send another 600 MB → … with the ledger hovering near zero in between. The ceiling is what you
+need for *one* transfer in flight, which is exactly what a phone-to-phone handoff is.
 
 ## Usage assumptions (worst case per month)
 
 | Dimension | Assumption | Headroom |
 | --- | --- | --- |
-| Storage | ≤ 400 MB live at any time | 40 % of the 1 GB allowance |
-| Egress | 10 complete 400 MB downloads/month = 4 GB | within 5 GB uncached + 5 GB cached |
-| DB rows | ~13 chunk rows per 400 MB transfer + 1 transfer + 1 file | negligible vs 500 MB |
+| Storage | ≤ 900 MiB live at any time | ~88 % of the 1 GB allowance, 100 MiB held back |
+| Egress | ~8 complete 600 MB first-time downloads/month = 4.8 GB | inside the 5 GB uncached quota; repeat downloads are served from the 5 GB cached quota |
+| DB rows | ~19 chunk rows per 600 MB transfer + 1 transfer + 1 file | negligible vs 500 MB |
 | Function invocations | ~10 per transfer + metadata calls | ≪ 1 M |
 | Active CPU | metadata only, no file bytes | ≪ 4 CPU-hours |
 | Vercel transfer | HTML/JSON only (files bypass Vercel) | ≪ 100 GB |

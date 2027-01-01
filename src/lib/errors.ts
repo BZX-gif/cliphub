@@ -23,6 +23,9 @@ export const Errors = {
   tooMany: (message = 'Too many attempts. Please wait and try again.', details?: Record<string, unknown>) =>
     new AppError('rate_limited', message, 429, details),
   capacity: (message: string, details?: Record<string, unknown>) => new AppError('capacity_exceeded', message, 507, details),
+  /** The request is too big for one upload, but it is not a storage shortage:
+   *  sending less (or splitting it) works immediately. */
+  tooLarge: (message: string, details?: Record<string, unknown>) => new AppError('upload_too_large', message, 413, details),
   storage: (message = 'Object storage is temporarily unavailable.') => new AppError('storage_unavailable', message, 503),
   server: (message = 'Something went wrong on our side.') => new AppError('server_error', message, 500),
   notConfigured: () =>

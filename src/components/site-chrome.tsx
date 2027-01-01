@@ -28,7 +28,7 @@ export function SiteFooter() {
           <span>BlazeZoneX</span>
         </div>
         <div className="footer-note">
-          <span>400 MB live · 12 h retention · SHA-256 verified</span>
+          <span>900 MB live · unlimited reuse · 12 h retention · SHA-256 verified</span>
         </div>
       </div>
     </footer>

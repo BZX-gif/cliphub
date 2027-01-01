@@ -84,7 +84,8 @@ export default async function HomePage() {
               </span>
             ) : (
               <span className="bz-note">
-                <ArrowRightIcon size={13} /> Private link, password protected, {formatBytes(MAX_TOTAL_BYTES)} live ceiling.
+                <ArrowRightIcon size={13} /> Private link, password protected, {formatBytes(MAX_TOTAL_BYTES)} live ceiling — space is
+                reusable once you confirm a transfer.
               </span>
             )}
           </div>

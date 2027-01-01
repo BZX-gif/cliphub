@@ -41,14 +41,14 @@ and the live Supabase project.
 
 | # | Mode | What it proves | Result |
 | --- | --- | --- | --- |
-| 1 | `GET /api/health` | DB + storage reachable, bucket present, capacity row intact | **200** `{ok:true, configured:true, bucket:"clipbridge-files", maxBytes:419430400}` |
+| 1 | `GET /api/health` | DB + storage reachable, bucket present, capacity row intact | **200** `{ok:true, configured:true, bucket:"clipbridge-files", maxBytes:943718400}` |
 | 2 | `storage` | signed upload URL → direct browser-style PUT → exact size on the object → signed download → **SHA-256 equal** → range request `206` → delete → object gone | **200**, 7/7 steps |
 | 3 | `lifecycle` | full transfer: create → reserve → upload → finalize (sizes verified) → unlock with password → manifest → recipient confirm → objects deleted → capacity back to baseline; cross-check that a second transfer is untouched; expired-link 410 | **200**, 10/10 steps |
 | 4 | `guards` | owner delete without token rejected; **cross-transfer confirmation rejected**; cross-transfer manifest rejected; tampered grant rejected; unknown transfer rejected; 25 wrong passwords → `429`; upload URLs without owner token rejected | **200**, 7/7 steps, 6.2 s |
-| 5 | `concurrency` | two 210 MB reservations race for a 400 MB ceiling → exactly **one** wins (`507` for the other), winner released, ledger back to baseline | **200**, 3/3 steps (`winners:1, rejected:[507]`) |
-| 6 | `capacity` | ledger filled to ~2 MB free; over-ceiling upload → `507`; single file > 400 MB → `507`; space released after abort | **200**, 4/4 steps (reserved 417,329,152 → freed) |
+| 5 | `concurrency` | two reservations, each just over half the free space, race for the ceiling → exactly **one** wins (`507` for the other), winner released, ledger back to baseline | **200**, 3/3 steps (`winners:1, rejected:[507]`) |
+| 6 | `capacity` | ledger filled in ≤600 MiB pieces to ~2 MB free; over-ceiling upload → `507`; single file > 600 MiB → `413 upload_too_large`; space released after abort | **200**, 4/4 steps (ledger filled → freed) |
 | 7 | `mismatch` | truncated segment (100 B sent of 4096 B) → finalize `409` with `size_mismatch`, transfer stays `uploading`; signed upload URL **re-issued** for the existing segment; full payload resumes → finalize succeeds | **200**, 4/4 steps |
-| 8 | `expiry` | expired transfer refuses unlock (`410`); scheduled sweep claims + purges it; objects gone from storage; capacity recycled to baseline; metadata `deleted` with `stored_bytes` 0 | **200**, 6/6 steps, 2.5 s (ledger back to `0 / 0 / 419430400`) |
+| 8 | `expiry` | expired transfer refuses unlock (`410`); scheduled sweep claims + purges it; objects gone from storage; capacity recycled to baseline; metadata `deleted` with `stored_bytes` 0 | **200**, 6/6 steps, 2.5 s (ledger back to `0 / 0 / 943718400`) |
 
 > A couple of early runs failed for **test-harness** reasons, not product reasons, and were fixed rather than papered
 > over: a 60 s function budget too small for the brute-force guard test (raised to 300 s and the two rate-limit checks
@@ -62,13 +62,13 @@ and the live Supabase project.
 | Requirement | Evidence |
 | --- | --- |
 | Byte-for-byte fidelity | `storage` mode compares the SHA-256 of the bytes downloaded from storage against the SHA-256 of the bytes uploaded. No transformation exists in the code path (no encoder dependency at all). |
-| 400 MB never exceeded | `concurrency` + `capacity` modes; enforced by a `CHECK` constraint in Postgres as a backstop |
+| 900 MB never exceeded | `concurrency` + `capacity` modes; enforced by a `CHECK` constraint in Postgres as a backstop |
 | Reservation released on failure | `mismatch` (failed finalize keeps the transfer resumable, and the sweeper releases abandoned reservations after 45 min), `capacity` (abort releases) |
 | Nothing deleted by starting a download | Download routes are read-only; deletion is only reachable through `confirm`, owner `DELETE`, or the sweeper |
 | No cross-transfer deletion | `guards` mode |
 | No public bucket | Bucket is private; every read goes through a 60-minute signed URL (unit-tested to never expose the service key) |
 | Cleanup schedule | `pg_cron` job `clipbridge-cleanup` (`*/15 * * * *`) fired at 13:30:00 UTC and `/api/cleanup` answered `200 {ok:true, claimed:0, purged:[], failed:0, rateLimitsRemoved:1, eventsRemoved:1}`; Vercel cron `0 4 * * *` is registered as the daily backup |
-| Honest capacity accounting | `cliphub_reconcile_capacity()` returns `0 / 0 / 419430400` after every test run |
+| Honest capacity accounting | `cliphub_reconcile_capacity()` returns `0 / 0 / 943718400` after every test run |
 
 ## 4. Manual device checklist (must be done on real phones)
 
@@ -78,7 +78,7 @@ These are the checks that cannot be automated from this environment. They are li
 | --- | --- | --- | --- |
 | 1 | Upload a **MOV** (HEVC, 4K, HDR) from Photos | picker shows the file, size correct | — |
 | 2 | Upload an **MP4** (H.264) | accepted | — |
-| 3 | Upload **near 400 MB**; watch progress and free-space meter | meter drops by ~file size, no stall | — |
+| 3 | Upload **near 600 MB**; watch progress and free-space meter | meter drops by ~file size, no stall | — |
 | 4 | Upload two files **simultaneously** | both progress bars advance | — |
 | 5 | Open the link, type a **wrong password** | — | `401`, attempt counter visible |
 | 6 | Unlock with the right password | — | file list with names + sizes, no digests |

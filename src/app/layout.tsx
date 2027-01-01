@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   keywords: ['video transfer', 'photo transfer', 'original quality', 'iPhone to Android', 'MOV', 'HEVC', 'HDR', 'HEIC', 'no compression'],
   openGraph: {
     title: 'BlazeZoneX',
-    description: 'Original-quality, password-protected video and photo transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
+    description: 'Original-quality, password-protected video and photo transfer. up to 900 MB of live storage. Everything self-destructs after 12 hours.',
     type: 'website',
     siteName: 'BlazeZoneX',
     images: [
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'BlazeZoneX',
-    description: 'Original-quality, password-protected video and photo transfer. 400 MB of live storage. Everything self-destructs after 12 hours.',
+    description: 'Original-quality, password-protected video and photo transfer. up to 900 MB of live storage. Everything self-destructs after 12 hours.',
     images: ['/og.png'],
   },
   robots: { index: true, follow: true },

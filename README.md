@@ -4,8 +4,9 @@
 
 ClipBridge sends original iPhone recordings **and photos** to an Android phone (or any device) **without touching a
 single byte of the media stream**. No transcoding, no HEVC→H.264 conversion, no HDR stripping, no resolution or
-frame-rate changes, no JPEG re-encode. Files are password-protected, self-destruct after 12 hours, and live inside a hard **400 MB** application
-storage ceiling that costs **exactly $0** to run.
+frame-rate changes, no JPEG re-encode. Files are password-protected, self-destruct after 12 hours, and live inside a hard **900 MB** application
+storage ceiling that costs **exactly $0** to run — and because space is recycled the moment you confirm a transfer,
+that 900 MB is reusable all day long.
 
 - Live app: **https://clipbridge-seven.vercel.app**
 - Limits & provider allowances rendered by the app itself: `/limits`
@@ -17,7 +18,7 @@ storage ceiling that costs **exactly $0** to run.
 1. [What it does](#what-it-does)
 2. [Stack](#stack)
 3. [How original bytes survive](#how-original-bytes-survive)
-4. [Storage accounting (the 400 MB ceiling)](#storage-accounting-the-400-mb-ceiling)
+4. [Storage accounting (the 900 MB ceiling)](#storage-accounting-the-900-mb-ceiling)
 5. [Security model](#security-model)
 6. [Pages](#pages)
 7. [API](#api)
@@ -37,7 +38,7 @@ storage ceiling that costs **exactly $0** to run.
 | Original-quality transfer | Objects are opaque byte sequences; there is no encoder anywhere in the codebase |
 | iPhone formats (MOV, MP4, HEVC/H.265, H.264, 10-bit HDR) | Accepted by extension + MIME sniffing, stored verbatim (`isAcceptableVideo`) |
 | Photos (JPEG, HEIC/HEIF, PNG, WebP, GIF, AVIF) | Same pipeline as videos — same chunking, checksums, private bucket, 12 h expiry (`isAcceptableImage` / `isAcceptableMedia`) |
-| 400 MB active storage, never exceeded | Postgres ledger with `SELECT … FOR UPDATE` reservations and a `CHECK` constraint |
+| 900 MB active storage, never exceeded | Postgres ledger with `SELECT … FOR UPDATE` reservations and a `CHECK` constraint |
 | Reserve before upload, release on failure/expiry | `cliphub_reserve_storage` / `release_reservation` / `finalize_purge` |
 | Simultaneous uploads safe | One row lock serialises every reservation; verified with a race test |
 | Password-protected transfers | scrypt (N=16384, r=8, p=1) with a per-transfer salt |
@@ -84,12 +85,12 @@ Recipient: service worker streams segments back in order inside ONE HTTP respons
 Nothing between those two arrows parses a container, reads a codec, or re-muxes a frame. The only transformation in
 the whole system is `File.slice()` — a zero-copy view — and `Blob` reassembly on the way out.
 
-## Storage accounting (the 400 MB ceiling)
+## Storage accounting (the 900 MB ceiling)
 
 `schema cliphub` (exposed through `public.cliphub_*` views) holds a **single capacity row**:
 
 ```
-max_bytes = 419,430,400          -- 400 MB, our own policy, not the provider's allowance
+max_bytes = 943,718,400          -- 900 MiB, our own policy, not the provider's allowance
 reserved_bytes                    -- space promised to uploads still in flight
 stored_bytes                      -- bytes physically present in object storage
 CHECK (reserved_bytes + stored_bytes <= max_bytes)
@@ -123,7 +124,7 @@ CHECK (reserved_bytes + stored_bytes <= max_bytes)
 
 ## Pages
 
-1. `/` — homepage: live storage meter, 400 MB ceiling, original-quality promise, 12-hour retention
+1. `/` — homepage: live storage meter, 900 MB ceiling, original-quality promise, 12-hour retention
 2. `/upload` — file selection, capacity check, password creation
 3. `/upload/progress` — direct-to-storage upload with per-file and per-segment progress, resume and cancel
 4. `/sent/[id]` — transfer created: link, password, copy actions, countdown, delete now
@@ -162,7 +163,21 @@ npm run typecheck
 ```
 
 `npm test` compiles the pure logic (limits, chunking, filenames, hashing, grants, service-worker range handling)
-with `tsc` and runs it through `node --test`.
+with `tsc` and runs it through `node --test` (44 tests).
+
+### Limits at a glance
+
+| Limit | Value | Where it lives |
+| --- | --- | --- |
+| Live storage ceiling (all transfers together) | 900 MiB | `MAX_TOTAL_BYTES` + `cliphub.capacity.max_bytes` |
+| One upload / one transfer | 600 MiB | `MAX_UPLOAD_BYTES` |
+| One file | 600 MiB | `MAX_FILE_BYTES` |
+| Files per transfer | 10 | `MAX_FILES_PER_TRANSFER` |
+| Stored object size | 32 MiB segments | `CHUNK_SIZE` (provider caps one object at 50 MB) |
+| Retention | 12 h | `RETENTION_HOURS` |
+
+Space is **reusable, not rationed**: confirming a download (or the 12 h timer) returns the bytes to the ledger
+immediately, so the practical throughput is "as much as you like, one transfer at a time".
 
 ## Deployment
 
@@ -230,8 +245,9 @@ expiry: opening an expired link purges it immediately.
 
 These are honest constraints of a $0 budget, not bugs:
 
-* **Total live storage is 400 MB** by policy (the provider allows 1 GB; the gap is deliberate headroom for objects
-  in flight during a failed sweep).
+* **Total live storage is 900 MB** by policy, and **one transfer is capped at 600 MB** (the provider allows 1 GB; the
+  gap is deliberate headroom for objects in flight during a failed sweep). The ceiling is reusable: confirming a
+  transfer returns its bytes instantly, so there is no daily quota — only "one transfer in flight" at a time.
 * **12-hour retention.** It is not possible to keep files longer without exceeding free storage.
 * **Transfers are single-recipient-friendly but not single-use**: the link works until it expires or is confirmed;
   there is no per-download counter.

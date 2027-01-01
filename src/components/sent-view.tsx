@@ -264,7 +264,8 @@ export function SentView({ publicId }: { publicId: string }) {
           <ShieldIcon size={16} />
           <span>
             Deletion happens when a recipient confirms the download, when you delete it here, or when the 12-hour timer
-            ends — whichever comes first. The 400 MB budget is released only after object storage confirms removal.
+            ends — whichever comes first. Free space is released only after object storage confirms removal, and it is
+            immediately reusable for the next transfer.
           </span>
         </div>
 
