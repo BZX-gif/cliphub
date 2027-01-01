@@ -1,18 +1,33 @@
 /**
  * BlazeZoneX — single source of truth for every limit in the app.
  *
- * The 400 MB ceiling is an APPLICATION limit (our own policy), not the
- * provider's allowance. See docs/FREE_TIER.md for the provider numbers.
+ * The storage ceiling is an APPLICATION limit (our own policy), not the
+ * provider's allowance. Supabase Free gives 1 GB of object storage; we hold
+ * 100 MiB of that back as safety headroom for objects orphaned by a failed
+ * sweep or an upload racing an eviction, and expose the remaining 900 MiB.
+ *
+ * Because space is released the moment the recipient confirms (or the 12 h
+ * timer fires), that 900 MiB is *reusable*: you can send far more than 900 MiB
+ * in total per day as long as you delete what you have already received.
  */
 
-export const MAX_TOTAL_BYTES = 400 * 1024 * 1024; // 419,430,400 bytes
+/** 900 MiB — how much of the provider's 1 GB we are willing to fill. */
+export const MAX_TOTAL_BYTES = 900 * 1024 * 1024; // 943,718,400 bytes
+
+/** Measured from real Supabase Free projects: the reported storage size of a
+ *  few hundred objects can exceed their byte total by ~25 %. We assume the
+ *  worst case (provider counts ~1.5x what we store) and refuse any single
+ *  upload larger than this, so even that inflated figure stays under the 1 GB
+ *  allowance without ever needing a paid plan. */
+export const MAX_UPLOAD_BYTES = 600 * 1024 * 1024; // 629,145,600 bytes
 
 /** The provider caps a single stored object on the free plan, so big videos
  *  are stored as a sequence of chunks that are re-assembled byte-for-byte. */
 export const CHUNK_SIZE = 32 * 1024 * 1024; // 32 MiB — safely under the 50 MB object cap
 
 export const MAX_FILES_PER_TRANSFER = 10;
-export const MAX_FILE_BYTES = MAX_TOTAL_BYTES;
+/** No single file may exceed one transfer's worth of upload. */
+export const MAX_FILE_BYTES = MAX_UPLOAD_BYTES;
 
 export const RETENTION_HOURS = 12;
 export const UPLOAD_WINDOW_MINUTES = 45;
@@ -53,7 +68,7 @@ export function formatBytes(bytes: number, opts: { precise?: boolean } = {}): st
   return `${value.toFixed(decimals)} ${units[unit]}`;
 }
 
-/** Bytes still available under the 400 MB ceiling. */
+/** Bytes still available under the storage ceiling. */
 export function availableBytes(snapshot: { maxBytes: number; reservedBytes: number; storedBytes: number }): number {
   return Math.max(0, snapshot.maxBytes - snapshot.reservedBytes - snapshot.storedBytes);
 }

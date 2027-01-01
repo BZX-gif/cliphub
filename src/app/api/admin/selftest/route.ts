@@ -5,6 +5,7 @@ import { safeEqual } from '@/lib/crypto';
 import {
   BUCKET,
   CHUNK_SIZE,
+  MAX_FILE_BYTES,
   availableBytes,
 } from '@/lib/config';
 import {
@@ -371,7 +372,10 @@ async function guardsTest(): Promise<Step[]> {
 /** Two uploads racing for the remaining space: exactly one may win. */
 async function concurrencyTest(): Promise<Step[]> {
   const steps: Step[] = [];
-  const half = 210 * 1024 * 1024;
+  const before = await getCapacity();
+  // Each attempt asks for just over half of what is free, so at most one can
+  // fit — independent of the configured ceiling.
+  const half = Math.min(MAX_FILE_BYTES, Math.floor(before.availableBytes / 2) + 1024 * 1024);
   const attempts: Array<Promise<{ ok: boolean; status?: number; publicId?: string; uploadToken?: string }>> = [];
 
   for (let index = 0; index < 2; index += 1) {
@@ -395,6 +399,7 @@ async function concurrencyTest(): Promise<Step[]> {
     name: 'exactly_one_concurrent_reservation_wins',
     ok: winners.length === 1 && rejected.length === 1 && rejected[0].status === 507,
     detail: {
+      reservationBytes: half,
       winners: winners.length,
       rejected: rejected.map((result) => result.status),
     },
@@ -416,17 +421,29 @@ async function concurrencyTest(): Promise<Step[]> {
 async function capacityTest(): Promise<Step[]> {
   const steps: Step[] = [];
   const before = await getCapacity();
-  let held: { publicId: string; uploadToken: string } | null = null;
+  const held: Array<{ publicId: string; uploadToken: string }> = [];
 
   try {
-    const filler = await createTransfer({
-      files: [{ name: 'filler.mov', size: before.availableBytes - 2 * 1024 * 1024, type: 'video/quicktime' }],
-      password: 'capacity-123',
-      ip: 'selftest-capacity-filler',
-      userAgent: 'clipbridge-selftest',
+    // The ceiling is much larger than one file may be, so fill it in pieces.
+    // Each piece asks for everything that is free minus ~1 MB, capped at the
+    // per-file limit, until less than 3 MB remains.
+    let snapshot = before;
+    for (let index = 0; index < 12 && snapshot.availableBytes >= 3 * 1024 * 1024; index += 1) {
+      const size = Math.min(MAX_FILE_BYTES, snapshot.availableBytes - 1024 * 1024);
+      const filler = await createTransfer({
+        files: [{ name: `filler-${index}.mov`, size, type: 'video/quicktime' }],
+        password: 'capacity-123',
+        ip: `selftest-capacity-filler-${index}`,
+        userAgent: 'clipbridge-selftest',
+      });
+      held.push({ publicId: filler.publicId, uploadToken: filler.uploadToken });
+      snapshot = filler.capacity;
+    }
+    steps.push({
+      name: 'ledger_filled_near_ceiling',
+      ok: snapshot.availableBytes < 3 * 1024 * 1024,
+      detail: { pieces: held.length, capacity: snapshot },
     });
-    held = { publicId: filler.publicId, uploadToken: filler.uploadToken };
-    steps.push({ name: 'ledger_filled_near_ceiling', ok: filler.capacity.availableBytes < 3 * 1024 * 1024, detail: filler.capacity });
 
     const overflow = await createTransfer({
       files: [{ name: 'overflow.mov', size: 5 * 1024 * 1024, type: 'video/quicktime' }],
@@ -444,7 +461,7 @@ async function capacityTest(): Promise<Step[]> {
     });
 
     const single = await createTransfer({
-      files: [{ name: 'too-big.mov', size: 419430400 + 1, type: 'video/quicktime' }],
+      files: [{ name: 'too-big.mov', size: MAX_FILE_BYTES + 1, type: 'video/quicktime' }],
       password: 'capacity-123',
       ip: 'selftest-capacity-single',
       userAgent: 'clipbridge-selftest',
@@ -453,14 +470,16 @@ async function capacityTest(): Promise<Step[]> {
       (error) => error,
     );
     steps.push({
-      name: 'file_over_ceiling_rejected',
-      ok: single !== null && (single as { status?: number }).status === 507,
+      name: 'file_over_upload_cap_rejected',
+      ok: single !== null && (single as { status?: number }).status === 413,
       detail: { status: (single as { status?: number } | null)?.status ?? 'accepted' },
     });
   } catch (error) {
     steps.push({ name: 'capacity_exception', ok: false, detail: (error as Error).message });
   } finally {
-    if (held) await ownerDelete(held.publicId, held.uploadToken).catch(() => undefined);
+    for (const transfer of held) {
+      await ownerDelete(transfer.publicId, transfer.uploadToken).catch(() => undefined);
+    }
   }
 
   const after = await getCapacity();

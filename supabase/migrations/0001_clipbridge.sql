@@ -1,12 +1,13 @@
 -- ClipBridge core schema (applied first; superseded by 0002 which moves these
 -- objects into the PostgREST-exposed `public` schema with a `cliphub_` prefix).
--- Zero-cost design: Postgres is the single source of truth for the 400 MB ceiling.
+-- Zero-cost design: Postgres is the single source of truth for the storage ceiling
+-- (900 MiB of the provider's free 1 GB; see 0003_raise_capacity.sql).
 
 create schema if not exists cliphub;
 
 -- ---------------------------------------------------------------------------
 -- Capacity ledger: exactly one row. Every mutation takes a row lock so that
--- concurrent reservations can never oversubscribe the 400 MB application cap.
+-- concurrent reservations can never oversubscribe the application cap.
 -- ---------------------------------------------------------------------------
 create table if not exists cliphub.capacity (
   id           boolean primary key default true check (id),
@@ -18,7 +19,7 @@ create table if not exists cliphub.capacity (
 );
 
 insert into cliphub.capacity (id, max_bytes)
-values (true, 419430400) -- 400 MB, application ceiling (NOT the provider allowance)
+values (true, 943718400) -- 900 MiB, application ceiling (NOT the provider allowance)
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------------
@@ -465,4 +466,4 @@ on conflict (id) do update
   set public = false,
       file_size_limit = 41943040;
 
-comment on schema cliphub is 'ClipBridge: zero-cost original-quality video transfer (400 MB cap, 12 h retention)';
+comment on schema cliphub is 'ClipBridge: zero-cost original-quality video transfer (900 MiB cap, 12 h retention)';

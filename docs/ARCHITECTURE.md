@@ -29,7 +29,7 @@ browser (via the service worker) straight from storage.
 
 ## Why segments?
 
-Supabase's free plan caps a single object at 50 MB, and that limit cannot be raised without a paid plan. A 400 MB
+Supabase's free plan caps a single object at 50 MB, and that limit cannot be raised without a paid plan. A 600 MB
 iPhone clip therefore cannot be one object. ClipBridge stores it as ordered 32 MiB segments under
 `t/{transferId}/{fileId}/{0000..}` and reassembles them on download:
 
@@ -64,12 +64,12 @@ Statuses: `uploading → ready → purging → deleted`, with `failed` for purge
 
 ### 1. Create (`POST /api/transfers`)
 
-1. Validate shape, password policy, ≤10 files, per-file ≤400 MB (all server-side).
+1. Validate shape, password policy, ≤10 files, per-file ≤600 MiB, per-transfer ≤600 MiB (all server-side).
 2. Rate limit by IP (`12 / hour`).
 3. Snapshot capacity; reject early if the request obviously cannot fit.
 4. Insert the transfer row, then `cliphub_reserve_storage(transfer_id, bytes)`:
    `SELECT (max_bytes - reserved_bytes - stored_bytes) … FOR UPDATE` → compare → update ledger + transfer row.
-   Two simultaneous 210 MB uploads against 400 MB: exactly one wins (test `mode=concurrency`).
+   Two simultaneous uploads, each just over half of the free space: exactly one wins (test `mode=concurrency`).
 5. Persist file rows and chunk rows (paths, offsets, sizes), return the upload token (shown once, stored as SHA-256).
 
 ### 2. Upload (`POST …/upload-urls`, then browser PUTs)

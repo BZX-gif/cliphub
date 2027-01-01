@@ -17,7 +17,7 @@ ClipBridge is a private, zero-cost video relay for sending original iPhone recor
   re-verified during download. A mismatch aborts the stream instead of writing corrupt bytes.
 * **Password-protected, private links.** 144-bit transfer ids, scrypt password hashes, 45-minute HMAC download
   grants, 60-minute signed read URLs, private bucket with no anonymous access.
-* **Hard 400 MB ceiling.** Enforced in Postgres with row-locked reservations and a `CHECK` constraint, not in the
+* **Hard 900 MB ceiling.** Enforced in Postgres with row-locked reservations and a `CHECK` constraint, not in the
   browser. Reservations are released on failure, abort and abandonment; stored bytes are released only after storage
   confirms deletion.
 * **12-hour self-destruction.** Three cleanup paths: `pg_cron` every 15 minutes, a daily Vercel cron as backup, and a
@@ -51,7 +51,7 @@ worked around with 32 MiB segments. This is documented in `docs/FREE_TIER.md`.
 | Cloudflare R2 | 10 GB-month, 1M Class A / 10M Class B, zero egress | **Card or PayPal required to enable** → rejected |
 
 Usage assumptions and the exhaustion policy (uploads disable themselves, nothing is billed) are in
-`docs/FREE_TIER.md`. Worst-case monthly usage of the design: ≤400 MB stored, ≤4 GB egress for ten full downloads,
+`docs/FREE_TIER.md`. Worst-case monthly usage of the design: ≤900 MiB stored, ≤6 GB egress for ten full downloads,
 a few hundred function invocations — all far inside the allowances above.
 
 ## 4. Accounts and configuration
@@ -88,8 +88,8 @@ Secrets are never sent to the browser, never placed in URLs, and never committed
 | Self-test `storage` | 200 — 7/7: sign → direct PUT → exact size → signed GET → **SHA-256 equal** → range 206 → delete → gone |
 | Self-test `lifecycle` | 200 — 10/10: create → reserve → upload → finalize → unlock → manifest → confirm → delete → capacity restored |
 | Self-test `guards` | 200 — 7/7: no-token delete, cross-transfer confirm, cross-transfer manifest, tampered grant, unknown transfer, 25 wrong passwords → 429, upload URLs without token |
-| Self-test `concurrency` | 200 — 3/3: two 210 MB reservations race → exactly one wins, other `507`, ledger restored |
-| Self-test `capacity` | 200 — 4/4: fill to ~2 MB free, over-ceiling `507`, single file > 400 MB `507`, release |
+| Self-test `concurrency` | 200 — 3/3: two just-over-half reservations race → exactly one wins, other `507`, ledger restored |
+| Self-test `capacity` | 200 — 4/4: fill to ~2 MB free, over-ceiling `507`, single file > 600 MiB `413`, release |
 | Self-test `mismatch` | 200 — 4/4: truncated segment → finalize `409 size_mismatch`, transfer stays `uploading`, resume with a re-signed URL succeeds |
 | Self-test `expiry` | 200 — 6/6: 410 on expired unlock, sweep claims + purges, objects gone, capacity recycled, metadata `deleted` |
 | Scheduler | `pg_cron` job `clipbridge-cleanup` ran at 13:30:00 UTC → `/api/cleanup` `200 {ok:true, claimed:0, purged:[], failed:0}`; Vercel cron `0 4 * * *` registered as the daily backup |
@@ -107,13 +107,13 @@ Secrets are never sent to the browser, never placed in URLs, and never committed
 
 **Physical-device end-to-end testing.** No iPhone or Android phone is reachable from this environment, so the
 following are *unverified* and are listed as a 12-step manual checklist in `docs/TESTING.md`: real MOV/HEVC upload from
-iOS Photos, Android Chrome download, near-400 MB transfer, simultaneous uploads, checksum comparison on a device,
+iOS Photos, Android Chrome download, a near-600 MB transfer, simultaneous uploads, checksum comparison on a device,
 interrupted download resume, expired-link behaviour on a phone, and wrong-password UX.
 
 ## 6. Limitations (honest list)
 
-1. **400 MB live ceiling** by policy — a deliberate safety margin under the 1 GB provider allowance. Two 400 MB
-   transfers cannot coexist.
+1. **900 MB live ceiling / 600 MB per transfer** by policy — a safety margin under the 1 GB provider allowance.
+   Space is reusable (confirming returns it immediately), but one transfer can never fill the whole ledger.
 2. **12-hour retention**, non-configurable by design.
 3. **No upload resume across a page reload** (in-tab resume works after a failed segment). iOS will not let a web app
    re-read a Photos item without a fresh user pick.

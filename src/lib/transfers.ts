@@ -5,11 +5,13 @@ import {
   MAX_FILES_PER_TRANSFER,
   MAX_FILE_BYTES,
   MAX_TOTAL_BYTES,
+  MAX_UPLOAD_BYTES,
   RETENTION_HOURS,
   SIGNED_DOWNLOAD_TTL_SECONDS,
   SIGNED_UPLOAD_TTL_SECONDS,
   UPLOAD_WINDOW_MINUTES,
   availableBytes,
+  formatBytes,
   isValidPassword,
   isAcceptableMedia,
   normalizeMime,
@@ -66,10 +68,39 @@ export async function rateLimit(kind: keyof typeof RATE_LIMITS, subject: string)
   }
 }
 
-export async function getCapacity(): Promise<CapacitySnapshot> {
+async function readCapacity(): Promise<CapacitySnapshot> {
   const snapshot = await rpc<CapacitySnapshot>('cliphub_capacity_snapshot');
   if (!snapshot) throw Errors.server('Capacity ledger unavailable');
   return snapshot;
+}
+
+/**
+ * Keep the ledger's ceiling in step with `MAX_TOTAL_BYTES`.
+ *
+ * The ceiling has to live in Postgres (reservations are row-locked there), but
+ * it is a policy number that belongs with the rest of the limits in
+ * `config.ts`. Whenever the app notices a mismatch — for instance right after
+ * the ceiling was raised, and the SQL in `0003_raise_capacity.sql` has not been
+ * run by hand yet — it asks the database to adopt the configured value once.
+ * Tolerant by design: a schema without `set_capacity_bytes` simply keeps its
+ * current ceiling and everything else continues to work.
+ */
+let ceilingSyncAt = 0;
+
+export async function getCapacity(): Promise<CapacitySnapshot> {
+  const snapshot = await readCapacity();
+  if (snapshot.maxBytes === MAX_TOTAL_BYTES) return snapshot;
+  if (Date.now() - ceilingSyncAt < 60_000) return snapshot;
+
+  ceilingSyncAt = Date.now();
+  try {
+    const updated = await rpc<CapacitySnapshot>('cliphub_set_capacity_bytes', { p_max_bytes: MAX_TOTAL_BYTES });
+    console.info('[clipbridge] capacity ceiling aligned', { from: snapshot.maxBytes, to: MAX_TOTAL_BYTES });
+    return updated ?? snapshot;
+  } catch (error) {
+    console.warn('[clipbridge] could not align the capacity ceiling', (error as Error).message);
+    return snapshot;
+  }
 }
 
 export async function logEvent(transferId: string | null, kind: string, detail: Record<string, unknown> = {}): Promise<void> {
@@ -145,7 +176,10 @@ export async function createTransfer(input: CreateTransferInput): Promise<Create
     const size = Number(raw?.size);
     if (!Number.isFinite(size) || size <= 0) throw Errors.badRequest('A selected file has an invalid size.');
     if (size > MAX_FILE_BYTES) {
-      throw Errors.capacity(`"${String(raw?.name).slice(0, 80)}" is larger than the 400 MB transfer limit.`);
+      throw Errors.tooLarge(
+        `"${String(raw?.name).slice(0, 80)}" is larger than the ${formatBytes(MAX_FILE_BYTES)} per-upload limit.`,
+        { maxFileBytes: MAX_FILE_BYTES },
+      );
     }
     if (!isAcceptableMedia({ name: String(raw?.name ?? ''), type: raw?.type })) {
       throw Errors.badRequest(`"${String(raw?.name).slice(0, 80)}" is not a supported video or photo file.`);
@@ -155,11 +189,11 @@ export async function createTransfer(input: CreateTransferInput): Promise<Create
     totalBytes += size;
   }
 
-  if (totalBytes > MAX_TOTAL_BYTES) {
-    throw Errors.capacity('This transfer is larger than the 400 MB total storage limit.', {
-      totalBytes,
-      maxTotalBytes: MAX_TOTAL_BYTES,
-    });
+  if (totalBytes > MAX_UPLOAD_BYTES) {
+    throw Errors.tooLarge(
+      `This transfer is larger than the ${formatBytes(MAX_UPLOAD_BYTES)} per-upload limit. Send it in two transfers, or lower the size.`,
+      { totalBytes, maxUploadBytes: MAX_UPLOAD_BYTES },
+    );
   }
 
   if (!(await rateLimit('createTransfer', ip))) {
